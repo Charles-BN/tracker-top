@@ -98,6 +98,7 @@
       <span class="muted" id="f-count"></span>
       <span id="tracker-cols" class="push"></span>
     </div>
+    <div class="bulk" id="tracker-bulk" hidden></div>
     <div class="results">
       <div class="table-wrap"><table id="tracker-table"></table></div>
       <div class="card detail" id="tracker-detail"><p class="muted">Select a tracker to see its profile and piles.</p></div>
@@ -119,6 +120,7 @@
           <option value="colors">Pile colours (master list)</option>
           <option value="rows">Off neighbouring rows (pile)</option>
           <option value="rowsTracker">Off neighbouring rows (tracker)</option>
+          <option value="site">Dispatch &amp; installation</option>
         </select>
       </label>
       <div class="side-group-title">Show</div>
@@ -138,7 +140,10 @@
         <button class="btn" id="m2-fit" style="flex:2">Fit</button>
       </div>
       <button class="btn" id="m2-save" style="width:100%">Save as image</button>
-      <details class="more"><summary>How to use</summary><p>Piles at their design positions, north up. Drag to move, scroll or pinch to zoom, double-click to zoom in. Click a pile for its details; click a legend line to hide or show it.</p></details>
+      <div class="side-group-title">Select</div>
+      <p class="ink2" style="font-size:12.5px">Hold <b>Shift</b> and drag a box over piles to select them (Shift + Ctrl to add to the selection).</p>
+      <div class="bulk" id="m2-bulk" hidden></div>
+      <details class="more"><summary>How to use</summary><p>Piles at their design positions, north up. Drag to move, scroll or pinch to zoom, double-click to zoom in. Click a pile for its details; click a legend line to hide or show it. Shift + drag selects the piles in a box, to mark them dispatched or installed.</p></details>
     </aside>
     <div class="v3-main" id="m2-main">
       <div class="v3-legend" id="m2-legend"></div>

@@ -20,7 +20,7 @@ const fn col(key: &'static str, header: &'static str, group: &'static str) -> Co
 }
 
 /// Every column of the Piles sheet, in the order of `pile_cells`.
-pub const COLUMNS: [Column; 38] = [
+pub const COLUMNS: [Column; 47] = [
     col("pile_id", "Pile ID", "Pile"),
     col("block", "Block", "Pile"),
     col("section", "Section", "Pile"),
@@ -36,6 +36,11 @@ pub const COLUMNS: [Column; 38] = [
     col("set_easting", "Set-out Easting", "Position"),
     col("set_northing", "Set-out Northing", "Position"),
     col("shift", "Shift Along Tracker (m)", "Position"),
+    col("survey_easting", "Survey Easting", "Position"),
+    col("survey_northing", "Survey Northing", "Position"),
+    col("lidar_easting", "LIDAR Easting", "Position"),
+    col("lidar_northing", "LIDAR Northing", "Position"),
+    col("survey_lidar_offset", "Survey - LIDAR Position (m)", "Position"),
     col("ground_z", "Ground Z", "Ground"),
     col("z_source", "Z Source", "Ground"),
     col("z_date", "Z Date", "Ground"),
@@ -59,6 +64,10 @@ pub const COLUMNS: [Column; 38] = [
     col("up_to_date", "Up To Date", "Result"),
     col("run", "Run", "Result"),
     col("comment", "Comment", "Result"),
+    col("dispatched", "Dispatched", "Site"),
+    col("dispatched_at", "Dispatched On", "Site"),
+    col("installed", "Installed", "Site"),
+    col("installed_at", "Installed On", "Site"),
 ];
 
 /// Sheets of the workbook, in order.
@@ -220,6 +229,11 @@ fn pile_cells(p: &PileState, t: &TrackerState, dc: usize) -> Vec<Cell> {
         opt(r.and_then(|r| r.set_easting), dc),
         opt(r.and_then(|r| r.set_northing), dc),
         opt(r.and_then(|r| r.shift), dc),
+        opt(p.survey_en.map(|v| v.0), 4),
+        opt(p.survey_en.map(|v| v.1), 4),
+        opt(p.lidar_en.map(|v| v.0), 4),
+        opt(p.lidar_en.map(|v| v.1), 4),
+        opt(p.survey_en.zip(p.lidar_en).map(|(s, l)| (s.0 - l.0).hypot(s.1 - l.1)), 3),
         opt(p.z, 3),
         Cell::Text(source(p.z_source)),
         Cell::Text(p.z_date.clone().unwrap_or_default()),
@@ -253,6 +267,10 @@ fn pile_cells(p: &PileState, t: &TrackerState, dc: usize) -> Vec<Cell> {
         }),
         opt(r.map(|r| r.run_id as f64), 0),
         Cell::Text(comment.join("; ")),
+        Cell::Text(if p.dispatched.is_some() { "Yes".into() } else { String::new() }),
+        Cell::Text(p.dispatched.as_ref().map(|s| s.at.replace('T', " ").trim_end_matches('Z').to_string()).unwrap_or_default()),
+        Cell::Text(if p.installed.is_some() { "Yes".into() } else { String::new() }),
+        Cell::Text(p.installed.as_ref().map(|s| s.at.replace('T', " ").trim_end_matches('Z').to_string()).unwrap_or_default()),
     ]
 }
 

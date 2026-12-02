@@ -621,6 +621,42 @@ impl Store {
             report.issues_added += 1;
         }
 
+        // Dispatch / installation ticks: a union as well.
+        let their_status: HashSet<String> = {
+            let mut st = tx.prepare("SELECT uid FROM pile_status").map_err(err)?;
+            st.query_map([], |r| r.get(0))
+                .map_err(err)?
+                .collect::<rusqlite::Result<_>>()
+                .map_err(err)?
+        };
+        let mut st = self
+            .conn
+            .prepare("SELECT uid, pile_id, kind, value, at, by FROM pile_status ORDER BY event_id")
+            .map_err(err)?;
+        let rows = st
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, String>(5)?,
+                ))
+            })
+            .map_err(err)?;
+        for row in rows {
+            let (uid, pile, kind, value, at, by) = row.map_err(err)?;
+            if their_status.contains(&uid) {
+                continue;
+            }
+            tx.execute(
+                "INSERT INTO pile_status (uid, pile_id, kind, value, at, by) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![uid, pile, kind, value, at, by],
+            )
+            .map_err(err)?;
+        }
+
         // Shared settings: the most recently changed wins.
         for (key, at_key) in SHARED_KEYS {
             let get = |c: &rusqlite::Connection, k: &str| -> Result<Option<String>> {

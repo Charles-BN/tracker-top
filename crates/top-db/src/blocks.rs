@@ -134,6 +134,79 @@ impl Store {
         Ok(out)
     }
 
+    /// Current dispatch and installation ticks of each pile: the latest
+    /// change of each kind decides.
+    pub fn pile_statuses(
+        &self,
+    ) -> Result<std::collections::HashMap<String, (Option<Issued>, Option<Issued>)>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT pile_id, kind, value, at, by FROM pile_status ORDER BY at, event_id")
+            .map_err(|e| e.to_string())?;
+        let rows = st
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)? != 0,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut out: std::collections::HashMap<String, (Option<Issued>, Option<Issued>)> = Default::default();
+        for row in rows {
+            let (pile, kind, on, at, by) = row.map_err(|e| e.to_string())?;
+            let e = out.entry(pile).or_default();
+            let slot = if kind == "dispatched" { &mut e.0 } else { &mut e.1 };
+            *slot = on.then_some(Issued { at, by });
+        }
+        Ok(out)
+    }
+
+    /// Tick (`on`) or untick piles as dispatched or installed (`kind`).
+    /// Piles already in that state are left alone. Returns how many changed.
+    pub fn set_pile_status(&mut self, piles: &[String], kind: &str, on: bool, by: &str) -> Result<usize> {
+        if kind != "dispatched" && kind != "installed" {
+            return Err(format!("unknown pile status \"{kind}\""));
+        }
+        let known: std::collections::HashSet<String> = {
+            let mut st = self.conn.prepare("SELECT pile_id FROM piles").map_err(|e| e.to_string())?;
+            st.query_map([], |r| r.get(0))
+                .map_err(|e| e.to_string())?
+                .collect::<rusqlite::Result<_>>()
+                .map_err(|e| e.to_string())?
+        };
+        if let Some(p) = piles.iter().find(|p| !known.contains(*p)) {
+            return Err(format!("there is no pile {p}"));
+        }
+        let now = self.pile_statuses()?;
+        let by = if by.trim().is_empty() { "this computer" } else { by.trim() };
+        let at = crate::sync::utc_now();
+        let tx = self.conn.transaction().map_err(|e| e.to_string())?;
+        let mut changed = 0;
+        {
+            let mut ins = tx
+                .prepare("INSERT INTO pile_status (uid, pile_id, kind, value, at, by) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
+                .map_err(|e| e.to_string())?;
+            let mut done = std::collections::HashSet::new();
+            for p in piles {
+                if !done.insert(p) {
+                    continue;
+                }
+                let cur = now.get(p).map(|s| if kind == "dispatched" { s.0.is_some() } else { s.1.is_some() });
+                if cur.unwrap_or(false) == on {
+                    continue;
+                }
+                ins.execute(params![crate::sync::new_revision(), p, kind, on as i64, at, by])
+                    .map_err(|e| e.to_string())?;
+                changed += 1;
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(changed)
+    }
+
     /// Tick (or untick) `block` as issued to the installers.
     pub fn set_block_issued(&mut self, block: &str, issued: bool, by: &str) -> Result<()> {
         let block = top_core::normalize_block(block);

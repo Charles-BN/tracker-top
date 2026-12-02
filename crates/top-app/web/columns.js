@@ -60,7 +60,7 @@ function openChooser(btn, id, cols, redraw) {
   pop.dataset.for = id;
   pop.setAttribute('role', 'dialog');
   pop.setAttribute('aria-label', 'Columns to show');
-  const list = cols.filter((c) => c.when !== false && c.label);
+  const list = cols.filter((c) => c.when !== false && c.label && !c.noChoose);
   const groups = [...new Set(list.map((c) => c.group || ''))];
   pop.innerHTML = `<div class="cols-pop-head"><b>Columns</b><span><button type="button" class="linkish" data-all>All</button> · <button type="button" class="linkish" data-reset>Default</button></span></div>
     <div class="cols-pop-list">${groups.map((g) => `${g ? `<div class="cols-pop-group">${g}</div>` : ''}${list.filter((c) => (c.group || '') === g).map((c) => `<label class="check"><input type="checkbox" value="${c.key}"${c.fixed ? ' checked disabled' : (p[c.key] ?? !c.hidden) ? ' checked' : ''}> ${c.label}</label>`).join('')}`).join('')}</div>`;

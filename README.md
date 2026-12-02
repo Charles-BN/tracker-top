@@ -332,6 +332,28 @@ The coordinate system is **GDA2020 / MGA zone 56 (EPSG:7856)** by default; anoth
   page → *Update data* → *Overwrite entire layer* with the new file.
 - **QGIS** opens it directly too.
 
+### Dispatch and installation
+
+Each pile can be ticked **dispatched** (sent to the field) and **installed**:
+
+- **One pile**: the *Dispatched* / *Installed* boxes in the pile table of a tracker (Results), or
+  in a pile's details on the Map or in 3D.
+- **Several piles at once**: tick piles in the pile table (the box in its header selects them
+  all), or trackers in the tracker table (their piles), or hold **Shift and drag a box on the
+  Map** (Shift + Ctrl adds to the selection); a bar then offers *Mark dispatched*, *Mark
+  installed* and *Undo*.
+
+Every tick is recorded with its date and the computer's name (never deleted: unticking is a new
+record) and shared with the other computers like the imports. The tracker table has *Dispatched* /
+*Installed* columns (piles of the tracker), the Map a *Dispatch & installation* colour, and the
+exports *Dispatched*, *Dispatched On*, *Installed*, *Installed On* columns.
+
+**Survey and LIDAR positions**: the exports (*Excel custom*) can include *Survey Easting /
+Northing* (where the latest survey point was measured), *LIDAR Easting / Northing* (the LIDAR
+point's position; the design position when the LIDAR came without one, e.g. from the master
+list's ground column) and *Survey - LIDAR Position (m)* (horizontal distance between the two), to
+compare them by hand; the pile table has the same as optional columns.
+
 ### Watch folder and Trimble Connect
 
 `tracker-top` can import survey files automatically: in **Settings → Survey import → Watch folder** (or with

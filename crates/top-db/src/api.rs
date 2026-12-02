@@ -164,6 +164,12 @@ fn state_columns(store: &Store) -> Result<Value, String> {
         "wlo": col(&|p| json!(r(p.window.0, 4))),
         "whi": col(&|p| json!(r(p.window.1, 4))),
         "desc": col(&|p| json!(p.description)),
+        "sve": col(&|p| opt(p.survey_en.map(|v| v.0), 4)),
+        "svn": col(&|p| opt(p.survey_en.map(|v| v.1), 4)),
+        "lie": col(&|p| opt(p.lidar_en.map(|v| v.0), 4)),
+        "lin": col(&|p| opt(p.lidar_en.map(|v| v.1), 4)),
+        "disp": col(&|p| json!(p.dispatched.as_ref().map(|s| &s.at))),
+        "inst": col(&|p| json!(p.installed.as_ref().map(|s| &s.at))),
         "part": col(&|p| json!(p.part_number)),
         "se": col(&|p| opt(p.result.as_ref().and_then(|r| r.set_easting), 4)),
         "sn": col(&|p| opt(p.result.as_ref().and_then(|r| r.set_northing), 4)),
@@ -382,6 +388,19 @@ fn route(store: &mut Store, host: &Host, req: &Request) -> Routed {
             ok(json!({ "profiles": store.export_profiles().map_err(bad)? }))
         }
         ("GET", "blocks") => ok(json!(store.block_status().map_err(bad)?)),
+        ("PUT", "piles/status") => {
+            #[derive(Deserialize)]
+            struct Body {
+                piles: Vec<String>,
+                kind: String,
+                on: bool,
+                #[serde(default)]
+                by: String,
+            }
+            let b: Body = json_body(req.body)?;
+            let changed = store.set_pile_status(&b.piles, &b.kind, b.on, &b.by).map_err(bad)?;
+            ok(json!({ "changed": changed }))
+        }
         ("PUT", "blocks/issued") => {
             #[derive(Deserialize)]
             struct Body {

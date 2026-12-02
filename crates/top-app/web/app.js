@@ -745,6 +745,7 @@ function filteredTrackers() {
 }
 
 const TRACKER_COLS = [
+  { key: 'sel', label: '<input type="checkbox" data-tsel-all aria-label="Select the trackers shown">', fixed: true, noChoose: true, cls: 'sel-cell', cell: (t) => `<input type="checkbox" data-tsel="${esc(t.tracker)}"${trackerSel.has(t.tracker) ? ' checked' : ''} aria-label="Select ${esc(t.tracker)}">` },
   { key: 'tracker', label: 'Tracker', fixed: true, sort: (t) => t.tracker, cell: (t) => `<b>${esc(t.tracker)}</b>` },
   { key: 'block', label: 'Block', sort: (t) => t.block, cell: (t) => esc(t.block) },
   { key: 'section', label: 'Section', hidden: true, sort: (t) => t.section ?? '', cell: (t) => esc(t.section ?? '') },
@@ -760,9 +761,20 @@ const TRACKER_COLS = [
   { key: 'max_shift', label: 'Max shift (m)', cls: 'num', hidden: true, tip: 'Largest set-out move along the tracker', sort: (t) => t.max_shift ?? -1, cell: (t) => (t.max_shift == null ? '' : fmt(t.max_shift, dc())) },
   { key: 'span_error', label: 'Span check (mm)', cls: 'num', hidden: true, tip: 'Largest difference between a span along the tube and its design length', sort: (t) => t.span_error ?? -1, cell: (t) => (t.span_error == null ? '' : (t.span_error * 1000).toFixed(1)) },
   { key: 'max_row_dev', label: 'Off rows (cm)', cls: 'num', get hidden() { return !cache.summary?.settings?.align_rows; }, tip: 'Largest distance of a top from the line through the neighbouring rows (see Settings > Design limits > Neighbouring rows)', sort: (t) => Math.abs(t.max_row_dev ?? -1), cell: (t) => (t.max_row_dev == null ? '' : `${(Math.abs(t.max_row_dev) * 100).toFixed(0)}${t.aligned ? '' : ' <span class="muted" title="Not aligned">·</span>'}`) },
+  { key: 'dispatched', label: 'Dispatched', cls: 'num', group: 'Site', tip: 'Piles of the tracker marked dispatched', sort: (t) => siteCount(t, 'disp'), cell: (t) => countCell(siteCount(t, 'disp'), t.n_piles) },
+  { key: 'installed', label: 'Installed', cls: 'num', group: 'Site', tip: 'Piles of the tracker marked installed', sort: (t) => siteCount(t, 'inst'), cell: (t) => countCell(siteCount(t, 'inst'), t.n_piles) },
   { key: 'run_at', label: 'Result of', hidden: true, sort: (t) => t.run_at ?? '', cell: (t) => `<span class="muted">${esc(t.run_at?.slice(0, 16) ?? '')}</span>` },
 ];
 let trackerColsButton = false;
+
+/** Piles of tracker `t` marked dispatched (`disp`) or installed (`inst`). */
+function siteCount(t, k) {
+  const col = cache.state.piles[k];
+  let n = 0;
+  for (let i = t.first_pile; i < t.first_pile + t.n_piles; i++) if (col[i]) n += 1;
+  return n;
+}
+const countCell = (n, of) => (n === 0 ? '<span class="muted">–</span>' : n === of ? `<span class="ok-num">✓ ${n}</span>` : `${n}/${of}`);
 
 function drawTrackerTable() {
   const list = filteredTrackers();
@@ -782,13 +794,15 @@ function drawTrackerTable() {
     rs.sort = k;
     drawTrackerTable();
   }));
-  $$('tr[data-t]', table).forEach((tr) => tr.addEventListener('click', () => {
+  $$('tr[data-t]', table).forEach((tr) => tr.addEventListener('click', (e) => {
+    if (e.target.closest('input, label')) return; // a selection box
     rs.selected = tr.dataset.t;
     $$('tr.selected', table).forEach((r) => r.classList.remove('selected'));
     tr.classList.add('selected');
     renderDetail(cache.state.trackers.find((t) => t.tracker === rs.selected));
   }));
   $('#show-more')?.addEventListener('click', () => { rs.limit += 400; drawTrackerTable(); });
+  drawTrackerBulk();
 }
 
 ['#f-search', '#f-block', '#f-status', '#f-stale', '#f-flood', '#f-steep'].forEach((s) => $(s).addEventListener('input', () => { rs.limit = 400; if (cache.state) drawTrackerTable(); }));
@@ -800,13 +814,19 @@ function pileCols(t) {
   const hasFlood = t.n_flood > 0;
   const used = (i, k) => (p.zsrc[i] === k ? 'used' : 'muted');
   return [
+    { key: 'sel', label: '<input type="checkbox" data-psel-all aria-label="Select every pile of the tracker">', fixed: true, noChoose: true, cls: 'sel-cell', cell: (i) => `<input type="checkbox" data-psel="${i}"${pileSel.has(i) ? ' checked' : ''} aria-label="Select ${esc(p.id[i])}">` },
     { key: 'pile', label: 'Pile', fixed: true, cell: (i) => esc(p.id[i]) },
+    { key: 'disp', label: 'Dispatched', group: 'Site', cls: 'tick', cell: (i) => `<input type="checkbox" data-status="dispatched" data-i="${i}"${p.disp[i] ? ` checked title="Dispatched ${esc(String(p.disp[i]).slice(0, 10))}"` : ''} aria-label="${esc(p.id[i])} dispatched">` },
+    { key: 'inst', label: 'Installed', group: 'Site', cls: 'tick', cell: (i) => `<input type="checkbox" data-status="installed" data-i="${i}"${p.inst[i] ? ` checked title="Installed ${esc(String(p.inst[i]).slice(0, 10))}"` : ''} aria-label="${esc(p.id[i])} installed">` },
     { key: 'type', label: 'Type', cell: (i) => `<span class="type-cell">${swatch(p.color[i])}${esc(p.type[i])}${isMotor(p.type[i]) ? ' <span class="motor-tag" title="Motor pile">M</span>' : ''}</span>` },
     { key: 'desc', label: 'Description', hidden: true, when: p.desc[t.first_pile] !== '', cell: (i) => esc(p.desc[i]) },
     { key: 'part', label: 'Part number', hidden: true, when: p.part[t.first_pile] !== '', cell: (i) => esc(p.part[i]) },
     { key: 'en', label: 'Easting / Northing', group: 'Position', cls: 'num', hidden: true, cell: (i) => `${fmt(p.e[i], 3)} / ${fmt(p.n[i], 3)}` },
     { key: 'zs', label: 'Survey Z', group: 'Ground', cls: 'num', tip: 'Latest field survey (hover for its date). Bold: the ground in use.', td: (i) => used(i, 'survey'), cell: (i) => `${p.zs[i] == null ? '–' : `<span title="Survey of ${esc(p.zdate[i] ?? '')}">${fmt(p.zs[i])}</span>`}${p.offset[i] != null && p.offset[i] > settings.offset_warn_m ? ` <span class="stale" title="Surveyed position is ${fmt(p.offset[i], 2)} m from design">⚠</span>` : ''}` },
     { key: 'zdate', label: 'Survey date', group: 'Ground', hidden: true, cell: (i) => esc(p.zdate[i] ?? '') },
+    { key: 'sven', label: 'Survey E / N', group: 'Position', cls: 'num', hidden: true, tip: 'Where the latest survey point was measured', cell: (i) => (p.sve[i] == null ? '' : `${fmt(p.sve[i], 3)} / ${fmt(p.svn[i], 3)}`) },
+    { key: 'lien', label: 'LIDAR E / N', group: 'Position', cls: 'num', hidden: true, tip: 'Position of the LIDAR ground (the design position when the LIDAR file gave none)', cell: (i) => (p.lie[i] == null ? '' : `${fmt(p.lie[i], 3)} / ${fmt(p.lin[i], 3)}`) },
+    { key: 'svli', label: 'Survey − LIDAR position', group: 'Position', cls: 'num', hidden: true, tip: 'Horizontal distance between the survey point and the LIDAR point (m)', cell: (i) => (p.sve[i] == null || p.lie[i] == null ? '' : fmt(Math.hypot(p.sve[i] - p.lie[i], p.svn[i] - p.lin[i]), 3)) },
     { key: 'zl', label: 'LIDAR Z', group: 'Ground', cls: 'num', tip: 'LIDAR / design ground. Bold: the ground in use.', td: (i) => used(i, 'lidar'), cell: (i) => fmt(p.zl[i]) },
     { key: 'dz', label: 'Δ', group: 'Ground', cls: 'num', tip: 'Survey minus LIDAR (m)', cell: (i) => (p.zs[i] != null && p.zl[i] != null ? fmt(p.zs[i] - p.zl[i], d) : '') },
     { key: 'ng', label: 'New ground', group: 'Result', cls: 'num', hidden: true, tip: 'Ground after cut/fill', cell: (i) => fmt(p.ng[i], d) },
@@ -837,7 +857,12 @@ const pileColsButton = columnsButton('piles', () => pileCols(pileColsFor), () =>
 function drawPileTable(t) {
   const cols = visibleColumns('piles', pileCols(t));
   const ids = Array.from({ length: t.n_piles }, (_, k) => t.first_pile + k);
+  // A new tracker: a new selection.
+  for (const i of [...pileSel]) if (i < t.first_pile || i >= t.first_pile + t.n_piles) pileSel.delete(i);
   $('#pile-table').innerHTML = `<thead><tr>${headCells(cols)}</tr></thead><tbody>${ids.map((i) => `<tr>${cols.map((c) => `<td class="${c.cls || ''} ${c.td ? c.td(i) : ''}">${c.cell(i)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  const all = $('#pile-table [data-psel-all]');
+  if (all) all.checked = ids.every((i) => pileSel.has(i));
+  drawPileBulk();
 }
 
 function renderDetail(t) {
@@ -874,6 +899,7 @@ function renderDetail(t) {
       </div></div>` : ''}
     </div>
     <div class="sub-head"><h3>Piles</h3><span id="pile-cols"></span></div>
+    <div class="bulk" id="pile-bulk" hidden></div>
     <div class="table-wrap"><table id="pile-table"></table></div>`;
   pileColsFor = t;
   $('#pile-cols').appendChild(pileColsButton);
@@ -952,6 +978,9 @@ function showPileInfo(i, panel = '#v3-info') {
     ${p.part[i] ? row('Part number', esc(p.part[i])) : ''}
     ${p.flood[i] != null ? row('Flood water level', `${fmt(p.flvl[i], d)} <span class="muted">value ${fmt(p.flood[i], 2)}</span>`) + row('Lowest allowed top', `${fmt(p.mintop[i], d)}${p.mta[i] ? ' <span class="muted">raised</span>' : ''}`) : ''}
     ${row('Angle change', `${fmt(p.ang[i], 3)}° <span class="muted">/ ${s.max_angle_deg}°</span>`)}
+    <div class="row"><span>Dispatched</span><span><input type="checkbox" data-status="dispatched" data-i="${i}"${p.disp[i] ? ' checked' : ''} aria-label="Dispatched"> <span class="muted">${p.disp[i] ? esc(String(p.disp[i]).slice(0, 10)) : ''}</span></span></div>
+    <div class="row"><span>Installed</span><span><input type="checkbox" data-status="installed" data-i="${i}"${p.inst[i] ? ' checked' : ''} aria-label="Installed"> <span class="muted">${p.inst[i] ? esc(String(p.inst[i]).slice(0, 10)) : ''}</span></span></div>
+    ${p.sve[i] != null ? row('Survey point E / N', `${fmt(p.sve[i], 3)} / ${fmt(p.svn[i], 3)}`) : ''}
     ${p.rdev[i] != null ? row('Off neighbouring rows', `${(p.rdev[i] * 100).toFixed(0)} cm <span class="muted">${p.rdev[i] > 0 ? 'above' : p.rdev[i] < 0 ? 'below' : ''}</span>`) : ''}
     <div style="display:flex;gap:6px;margin-top:8px">
       <button class="btn small" data-open style="flex:1">Open in Results</button>
@@ -988,6 +1017,7 @@ renderers.map = async () => {
     const { Map2D } = await import('./map2d.js');
     map = new Map2D($('#m2-main'), $('#m2-legend'), (i) => showPileInfo(i, '#m2-info'));
     $('#m2-mode').addEventListener('change', (e) => map.setMode(e.target.value));
+    map.onSelect = (idx) => bulkBar($('#m2-bulk'), idx, `${int(idx.length)} pile${idx.length === 1 ? '' : 's'} selected`, () => map.clearPicked());
     $('#m2-block').addEventListener('change', (e) => map.setBlock(e.target.value));
     $('#m2-lines').addEventListener('change', (e) => map.setOptions({ lines: e.target.checked }));
     $('#m2-labels').addEventListener('change', (e) => map.setOptions({ labels: e.target.checked }));
@@ -1383,6 +1413,94 @@ function renderDatabaseCard(sum) {
     $('#db-help').textContent = 'Everything is in this one file. Download a copy as a backup (or copy the file while the program is closed). A copy can also be opened in the browser version (Settings > Database > Open a database file).';
   }
 }
+
+// ---------------------------------------------------------------- dispatch / installation
+
+/** Tick (`on`) or untick piles (indices) as dispatched or installed. */
+async function setPileStatus(idx, kind, on) {
+  const p = cache.state?.piles;
+  if (!p || !idx.length) return;
+  const by = sync?.state.name || '';
+  const r = await api('PUT', 'api/piles/status', { piles: idx.map((i) => p.id[i]), kind, on, by });
+  const col = kind === 'dispatched' ? p.disp : p.inst;
+  const now = new Date().toISOString().slice(0, 19) + 'Z';
+  for (const i of idx) col[i] = on ? (col[i] || now) : null;
+  const word = kind === 'dispatched' ? 'dispatched' : 'installed';
+  toast(r.changed ? `${int(r.changed)} pile${r.changed === 1 ? '' : 's'} ${on ? `marked ${word}` : `no longer marked ${word}`}.` : `Nothing to change: already ${on ? '' : 'not '}${word}.`);
+  afterStatusChange();
+}
+
+function afterStatusChange() {
+  if (current === 'results') {
+    drawTrackerTable();
+    if (pileColsFor) drawPileTable(pileColsFor);
+  }
+  if (map && map.mode === 'site') { map.classify(); map.draw(); }
+}
+
+/** The bar of actions on selected piles. `onClear` empties the selection. */
+function bulkBar(el, idx, label, onClear) {
+  el.hidden = !idx.length;
+  if (!idx.length) { el.innerHTML = ''; return; }
+  el.innerHTML = `<b>${label}</b>
+    <button type="button" class="btn small" data-act="dispatched:1">Mark dispatched</button>
+    <button type="button" class="btn small" data-act="installed:1">Mark installed</button>
+    <button type="button" class="btn small ghost" data-act="dispatched:0">Undo dispatched</button>
+    <button type="button" class="btn small ghost" data-act="installed:0">Undo installed</button>
+    <button type="button" class="linkish" data-act="clear">Clear selection</button>`;
+  el.onclick = async (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (!act) return;
+    if (act === 'clear') { onClear(); return; }
+    const [kind, on] = act.split(':');
+    try { await setPileStatus(idx, kind, on === '1'); } catch (err) { toast(err.message, true); }
+  };
+}
+
+/** Piles selected in the pile table of the open tracker, and trackers in the tracker table. */
+const pileSel = new Set();
+const trackerSel = new Set();
+
+function trackerPiles(names) {
+  const out = [];
+  for (const t of cache.state.trackers) if (names.has(t.tracker)) for (let i = t.first_pile; i < t.first_pile + t.n_piles; i++) out.push(i);
+  return out;
+}
+
+function drawTrackerBulk() {
+  const idx = trackerPiles(trackerSel);
+  bulkBar($('#tracker-bulk'), idx, `${int(trackerSel.size)} tracker${trackerSel.size === 1 ? '' : 's'} selected (${int(idx.length)} piles)`, () => { trackerSel.clear(); drawTrackerTable(); });
+}
+
+function drawPileBulk() {
+  const el = $('#pile-bulk');
+  if (!el) return;
+  bulkBar(el, [...pileSel], `${int(pileSel.size)} pile${pileSel.size === 1 ? '' : 's'} selected`, () => { pileSel.clear(); drawPileTable(pileColsFor); });
+}
+
+// Ticks and selection boxes in the tables (the tables are redrawn, so listen on the page).
+document.addEventListener('change', async (e) => {
+  const box = e.target;
+  if (!(box instanceof HTMLInputElement)) return;
+  if (box.dataset.status != null) {
+    const i = Number(box.dataset.i);
+    try { await setPileStatus([i], box.dataset.status, box.checked); } catch (err) { box.checked = !box.checked; toast(err.message, true); }
+  } else if (box.dataset.psel != null) {
+    const i = Number(box.dataset.psel);
+    if (box.checked) pileSel.add(i); else pileSel.delete(i);
+    drawPileBulk();
+  } else if (box.hasAttribute('data-psel-all')) {
+    const t = pileColsFor;
+    for (let i = t.first_pile; i < t.first_pile + t.n_piles; i++) { if (box.checked) pileSel.add(i); else pileSel.delete(i); }
+    drawPileTable(t);
+  } else if (box.dataset.tsel != null) {
+    if (box.checked) trackerSel.add(box.dataset.tsel); else trackerSel.delete(box.dataset.tsel);
+    drawTrackerBulk();
+  } else if (box.hasAttribute('data-tsel-all')) {
+    for (const t of filteredTrackers().slice(0, rs.limit)) { if (box.checked) trackerSel.add(t.tracker); else trackerSel.delete(t.tracker); }
+    drawTrackerTable();
+  }
+});
 
 /** Google OAuth client ID: the shared database's, else the site's. */
 const driveClientId = () => sync?.state?.drive?.clientId || CONFIG.googleClientId || '';

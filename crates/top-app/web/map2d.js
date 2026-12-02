@@ -35,6 +35,7 @@ export const MODES = {
   colors: 'Pile colours',
   rows: 'Off neighbouring rows (pile)',
   rowsTracker: 'Off neighbouring rows (tracker)',
+  site: 'Dispatch & installation',
 };
 
 /** Bands of distance from the line through the neighbouring rows (m). */
@@ -79,6 +80,10 @@ export class Map2D {
     this.selected = -1;
     this.focusBlock = '';
     this.view = { cx: 0, cy: 0, scale: 1 };
+    /** Piles selected with Shift + drag (indices), and what to call with them. */
+    this.picked = new Set();
+    this.onSelect = null;
+    this.box = null;
     this.data = null;
     this.frame = 0;
     this.active = false;
@@ -232,6 +237,13 @@ export class Map2D {
       const band = (v) => (v == null ? ROW_BANDS.length : ROW_BANDS.findIndex(([lim]) => Math.abs(v) <= lim));
       const worst = this.mode === 'rowsTracker' ? this.state.trackers.map((t) => t.max_row_dev) : null;
       for (let i = 0; i < n; i++) cls[i] = band(worst ? worst[this.data.trackerOf[i]] : p.rdev[i]);
+    } else if (this.mode === 'site') {
+      classes = [
+        { label: 'Installed', color: pal.good },
+        { label: 'Dispatched, not installed yet', color: pal.s1 },
+        { label: 'Not dispatched', color: pal.dim },
+      ];
+      for (let i = 0; i < n; i++) cls[i] = p.inst[i] ? 0 : p.disp[i] ? 1 : 2;
     } else if (this.mode === 'installers') {
       const inst = new Map((this.summary.installers || []).map((b) => [b.block, b]));
       classes = [
@@ -471,6 +483,30 @@ export class Map2D {
       ctx.beginPath(); ctx.arc(sx, sy, this.radius() + 4, 0, 2 * Math.PI); ctx.stroke();
     }
 
+    // Piles selected with a box, and the box being drawn.
+    if (this.picked.size) {
+      ctx.strokeStyle = css('--accent') || '#2a78d6';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      const r = this.radius() + 2.5;
+      for (const i of this.picked) {
+        const [sx, sy] = this.toScreen(x[i], y[i]);
+        ctx.moveTo(sx + r, sy);
+        ctx.arc(sx, sy, r, 0, 2 * Math.PI);
+      }
+      ctx.stroke();
+    }
+    if (this.box) {
+      const [a, b] = this.box;
+      ctx.fillStyle = 'rgba(42, 120, 214, 0.08)';
+      ctx.strokeStyle = css('--accent') || '#2a78d6';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.fillRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+      ctx.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+      ctx.setLineDash([]);
+    }
+
     // Scale bar.
     const target = 120 / v.scale;
     const pow = 10 ** Math.floor(Math.log10(target));
@@ -562,6 +598,8 @@ export class Map2D {
       c.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, local(e));
       moved = 0;
+      // Shift + drag: select the piles in a box.
+      this.box = e.shiftKey && pointers.size === 1 ? [local(e), local(e)] : null;
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()];
         pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) };
@@ -582,12 +620,25 @@ export class Map2D {
       }
       const dx = pos[0] - prev[0], dy = pos[1] - prev[1];
       moved += Math.abs(dx) + Math.abs(dy);
+      if (this.box) {
+        this.box[1] = pos;
+        this.draw();
+        return;
+      }
       this.view.cx -= dx / this.view.scale;
       this.view.cy += dy / this.view.scale;
       this.tip.hidden = true;
       this.draw();
     });
     const end = (e) => {
+      if (this.box) {
+        const [a, b] = this.box;
+        this.box = null;
+        if (moved >= 5) this.pickBox(a, b, e.ctrlKey || e.metaKey);
+        pointers.delete(e.pointerId);
+        this.draw();
+        return;
+      }
       if (pointers.size === 1 && moved < 5 && e.type === 'pointerup') {
         const i = this.pileAt(...local(e));
         this.selected = i;
@@ -607,6 +658,29 @@ export class Map2D {
     c.addEventListener('dblclick', (e) => this.zoomAt(...local(e), 2));
   }
 
+  /** Select the shown piles inside the box a-b (screen); with `add`, add to the selection. */
+  pickBox(a, b, add) {
+    const { x, y } = this.data;
+    const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]);
+    const y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+    if (!add) this.picked.clear();
+    const p = this.state.piles;
+    for (let i = 0; i < this.data.n; i++) {
+      if (this.hidden.has(this.cls[i])) continue;
+      if (this.focusBlock && p.block[i] !== this.focusBlock) continue;
+      const [sx, sy] = this.toScreen(x[i], y[i]);
+      if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) this.picked.add(i);
+    }
+    this.onSelect?.([...this.picked]);
+  }
+
+  /** Clear the box selection. */
+  clearPicked() {
+    this.picked.clear();
+    this.onSelect?.([]);
+    this.draw();
+  }
+
   hover([sx, sy]) {
     const i = this.pileAt(sx, sy);
     this.canvas.style.cursor = i >= 0 ? 'pointer' : 'grab';
@@ -623,6 +697,7 @@ export class Map2D {
       installers: c.label,
       colors: `${p.type[i] || '–'} · ${p.color[i] || 'no colour'}`,
       rows: p.rdev[i] == null ? c.label : rowText(p.rdev[i]),
+      site: p.inst[i] ? `installed ${String(p.inst[i]).slice(0, 10)}` : p.disp[i] ? `dispatched ${String(p.disp[i]).slice(0, 10)}` : 'not dispatched',
       rowsTracker: t.max_row_dev == null ? c.label : `tracker's worst ${Math.round(Math.abs(t.max_row_dev) * 100)} cm${p.rdev[i] == null ? '' : ` · this pile ${rowText(p.rdev[i])}`}`,
     }[this.mode];
     this.tip.innerHTML = `<b>${esc(p.id[i])}</b><div class="row"><span>Tracker</span><span>${esc(t.tracker)}</span></div><div class="row"><span>Block</span><span>${esc(p.block[i] || '–')}</span></div><div class="row"><span><span class="sw-dot" style="display:inline-block;background:${c.color}"></span></span><span>${esc(detail)}</span></div>`;

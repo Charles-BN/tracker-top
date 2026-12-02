@@ -185,6 +185,14 @@ pub struct PileState {
     /// reveal (or tube-height) window around its design height, narrowed by
     /// its part's own limits.
     pub window: (f64, f64),
+    /// Position of the latest survey point and of the LIDAR point (the
+    /// design position when the LIDAR came without one, e.g. from the
+    /// master list's ground column).
+    pub survey_en: Option<(f64, f64)>,
+    pub lidar_en: Option<(f64, f64)>,
+    /// Ticked as dispatched to the field / installed (when, by whom).
+    pub dispatched: Option<crate::blocks::Issued>,
+    pub installed: Option<crate::blocks::Issued>,
     pub result: Option<PileResultRow>,
     /// Top minus the line through the neighbouring rows' tops at this
     /// Northing (or, beside one row only, that row's profile at this row's
@@ -296,6 +304,11 @@ pub struct Summary {
 struct GroundKinds {
     survey: Option<(f64, String)>,
     lidar: Option<f64>,
+    /// Where the latest survey / LIDAR point of the pile was measured, when
+    /// its file gave a position.
+    survey_en: Option<(f64, f64)>,
+    lidar_en: Option<(f64, f64)>,
+    lidar_seen: bool,
 }
 
 /// Latest elevation of a pile.
@@ -746,9 +759,9 @@ impl Store {
         let mut st = self
             .conn
             .prepare(
-                "SELECT e.pile_id, e.z, i.kind, COALESCE(i.survey_date, substr(i.imported_at, 1, 10))
+                "SELECT e.pile_id, e.z, i.kind, COALESCE(i.survey_date, substr(i.imported_at, 1, 10)), e.easting, e.northing
                  FROM elevations e JOIN imports i ON i.import_id = e.import_id
-                 WHERE i.voided_at IS NULL
+                 WHERE i.voided_at IS NULL AND i.kind IN ('survey', 'lidar')
                  ORDER BY e.pile_id,
                           COALESCE(i.survey_date, substr(i.imported_at, 1, 10)) DESC,
                           e.import_id DESC",
@@ -762,16 +775,22 @@ impl Store {
                     r.get::<_, f64>(1)?,
                     r.get::<_, String>(2)?,
                     r.get::<_, String>(3)?,
+                    r.get::<_, Option<f64>>(4)?.zip(r.get::<_, Option<f64>>(5)?),
                 ))
             })
             .map_err(db)?;
         for row in rows {
-            let (id, z, kind, date) = row.map_err(db)?;
+            let (id, z, kind, date, en) = row.map_err(db)?;
             let g = out.entry(id).or_default();
             if kind == "survey" {
-                g.survey.get_or_insert((z, date));
-            } else {
-                g.lidar.get_or_insert(z);
+                if g.survey.is_none() {
+                    g.survey = Some((z, date));
+                    g.survey_en = en;
+                }
+            } else if !g.lidar_seen {
+                g.lidar_seen = true;
+                g.lidar = Some(z);
+                g.lidar_en = en;
             }
         }
         Ok(out)
@@ -2453,6 +2472,7 @@ impl Store {
         let mut results = self.latest_pile_results(&masters, &runs)?;
         let issued = self.issued_blocks()?;
         let row_dev = Self::row_deviations(&masters, &results);
+        let mut marks = self.pile_statuses()?;
         let counts = self.survey_counts()?;
         let kinds = self.ground_by_kind()?;
 
@@ -2583,6 +2603,12 @@ impl Store {
                     min_top: e.and_then(|e| settings.min_top(e.z, flood_value)),
                     nominal: p.nominal,
                     window: settings.pile_window(p.nominal, &p.description, &p.pile_type),
+                    survey_en: kinds.get(&p.pile_id).and_then(|g| g.survey_en),
+                    lidar_en: kinds.get(&p.pile_id).and_then(|g| {
+                        g.lidar.map(|_| g.lidar_en.unwrap_or((p.easting, p.northing)))
+                    }),
+                    dispatched: marks.get_mut(&p.pile_id).and_then(|s| s.0.take()),
+                    installed: marks.get_mut(&p.pile_id).and_then(|s| s.1.take()),
                     description: p.description.clone(),
                     part_number: p.part_number.clone(),
                     result: results.remove(&p.pile_id),
@@ -3895,5 +3921,53 @@ mod tube_tests {
         let bytes = s.to_bytes().unwrap();
         let again = Store::from_bytes(&bytes).unwrap();
         assert_eq!(again.meta("schema_version").unwrap().as_deref(), Some(SCHEMA_TUBE));
+    }
+}
+
+#[cfg(test)]
+mod pile_status_tests {
+    use super::tests::loaded;
+    use super::*;
+
+    #[test]
+    fn piles_are_ticked_dispatched_and_installed() {
+        let mut s = loaded();
+        let ids: Vec<String> = s.state().unwrap().piles.iter().take(5).map(|p| p.pile_id.clone()).collect();
+        assert_eq!(s.set_pile_status(&ids, "dispatched", true, "site").unwrap(), 5);
+        assert_eq!(s.set_pile_status(&ids[..2], "dispatched", true, "site").unwrap(), 0, "already ticked");
+        assert_eq!(s.set_pile_status(&ids[..2], "installed", true, "site").unwrap(), 2);
+        assert_eq!(s.set_pile_status(&ids[4..], "dispatched", false, "site").unwrap(), 1);
+        let st = s.state().unwrap();
+        let get = |id: &str| st.piles.iter().find(|p| p.pile_id == id).unwrap();
+        assert!(get(&ids[0]).dispatched.is_some() && get(&ids[0]).installed.is_some());
+        assert!(get(&ids[3]).dispatched.is_some() && get(&ids[3]).installed.is_none());
+        assert!(get(&ids[4]).dispatched.is_none());
+        assert!(s.set_pile_status(&["nope".into()], "installed", true, "").is_err());
+        assert!(s.set_pile_status(&ids, "buried", true, "").is_err());
+        // In the exports.
+        let csv = crate::export::piles_csv(&st, &s.settings().unwrap());
+        let head: Vec<&str> = csv.lines().next().unwrap().split(',').collect();
+        for h in ["Dispatched", "Installed On", "Survey Easting", "LIDAR Northing"] {
+            assert!(head.contains(&h), "{h}");
+        }
+        // A second computer's ticks join on merge.
+        let mut other = Store::from_bytes(&s.to_bytes().unwrap()).unwrap();
+        other.set_pile_status(&ids[3..4], "installed", true, "other").unwrap();
+        let mut report = crate::sync::SyncReport::default();
+        other.merge_into(&mut s, &mut report).unwrap();
+        assert!(s.pile_statuses().unwrap()[&ids[3]].1.is_some());
+    }
+
+    #[test]
+    fn survey_and_lidar_positions_are_kept_for_comparison() {
+        let mut s = loaded();
+        let p0 = s.state().unwrap().piles[0].clone();
+        let row = format!("{},{:.3},{:.3},{:.3}\n", p0.pile_id, p0.easting + 0.04, p0.northing - 0.03, p0.z.unwrap() + 0.1);
+        s.import_file(Kind::Survey, "s.csv", row.as_bytes(), Some("2026-12-01"), "t").unwrap();
+        let p = s.state().unwrap().piles.into_iter().find(|p| p.pile_id == p0.pile_id).unwrap();
+        let (se, sn) = p.survey_en.unwrap();
+        assert!((se - (p0.easting + 0.04)).abs() < 1e-3 && (sn - (p0.northing - 0.03)).abs() < 1e-3);
+        // LIDAR from the master list's ground column: at the design position.
+        assert_eq!(p.lidar_en, Some((p0.easting, p0.northing)));
     }
 }

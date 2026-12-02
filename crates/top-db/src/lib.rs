@@ -16,6 +16,9 @@
 //! one of its piles has an elevation, and re-optimised whenever one of them
 //! changes.
 
+// The state API builds one large JSON object (serde_json::json!).
+#![recursion_limit = "256"]
+
 pub mod api;
 pub mod blocks;
 pub mod dates;

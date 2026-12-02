@@ -592,3 +592,10 @@ details.more p { margin-top: 6px; line-height: 1.5; }
 .drive-watch { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--grid); }
 .drive-watch-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .drive-watch-row input { flex: 1 1 260px; min-width: 0; }
+
+.bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 10px; margin: 0 0 10px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent-wash); font-size: 13px; }
+.bulk b { margin-right: 4px; }
+.bulk .linkish { margin-left: auto; }
+.sel-cell { width: 28px; }
+.sel-cell input, .tick input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; vertical-align: middle; }
+.tick { text-align: center; }
