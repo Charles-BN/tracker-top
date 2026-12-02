@@ -15,6 +15,8 @@
 -- pile_design  design data the master list gives per pile: the design height of
 --              the line above the ground (an ATI layout's row TTH), description,
 --              part number. Written with the piles and, like them, never changed.
+-- pile_status  dispatch and installation ticks of piles, one row per change;
+--              a pile's state is its latest row of each kind. Append-only.
 -- block_issues  "issued to installers" ticks and unticks, one row per change;
 --              a block's state is its latest row. Append-only.
 --
@@ -222,6 +224,21 @@ BEGIN SELECT RAISE(ABORT, 'the master pile list is immutable'); END;
 CREATE TRIGGER IF NOT EXISTS pile_design_no_delete BEFORE DELETE ON pile_design
 BEGIN SELECT RAISE(ABORT, 'the master pile list is immutable'); END;
 
+CREATE TABLE IF NOT EXISTS pile_status (
+    event_id INTEGER PRIMARY KEY,
+    uid      TEXT NOT NULL UNIQUE,
+    pile_id  TEXT NOT NULL,
+    kind     TEXT NOT NULL CHECK (kind IN ('dispatched', 'installed')),
+    value    INTEGER NOT NULL,
+    at       TEXT NOT NULL,
+    by       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pile_status_pile ON pile_status (pile_id, kind, at);
+CREATE TRIGGER IF NOT EXISTS pile_status_no_update BEFORE UPDATE ON pile_status
+BEGIN SELECT RAISE(ABORT, 'the pile status log is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS pile_status_no_delete BEFORE DELETE ON pile_status
+BEGIN SELECT RAISE(ABORT, 'the pile status log is append-only'); END;
+
 CREATE TABLE IF NOT EXISTS block_issues (
     event_id INTEGER PRIMARY KEY,
     uid      TEXT NOT NULL UNIQUE,
@@ -248,6 +265,8 @@ BEGIN UPDATE meta SET value = lower(hex(randomblob(8))) WHERE key = 'revision'; 
 CREATE TRIGGER IF NOT EXISTS revision_run AFTER INSERT ON runs
 BEGIN UPDATE meta SET value = lower(hex(randomblob(8))) WHERE key = 'revision'; END;
 CREATE TRIGGER IF NOT EXISTS revision_block_export AFTER INSERT ON block_exports
+BEGIN UPDATE meta SET value = lower(hex(randomblob(8))) WHERE key = 'revision'; END;
+CREATE TRIGGER IF NOT EXISTS revision_pile_status AFTER INSERT ON pile_status
 BEGIN UPDATE meta SET value = lower(hex(randomblob(8))) WHERE key = 'revision'; END;
 CREATE TRIGGER IF NOT EXISTS revision_block_issue AFTER INSERT ON block_issues
 BEGIN UPDATE meta SET value = lower(hex(randomblob(8))) WHERE key = 'revision'; END;
