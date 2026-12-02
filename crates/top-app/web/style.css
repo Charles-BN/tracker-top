@@ -599,3 +599,12 @@ details.more p { margin-top: 6px; line-height: 1.5; }
 .sel-cell { width: 28px; }
 .sel-cell input, .tick input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; vertical-align: middle; }
 .tick { text-align: center; }
+
+.prod-stats { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-bottom: 14px; }
+.prod-stats .stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.prod-stats .stat span { font-size: 12.5px; color: var(--ink-2); }
+.prod-table { width: 100%; }
+.prod-table tr.trk td { background: var(--surface-2); font-weight: 600; border-top: 2px solid var(--grid); }
+.prod-table tr.trk td.count { font-weight: 500; color: var(--ink-2); font-size: 12px; }
+.prod-table td.pile { padding-left: 22px; }
+.prod-table .tick { text-align: center; }
