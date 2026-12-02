@@ -86,7 +86,7 @@ Run `tracker-top` (double-click on Windows). It creates `tracker-top.db` in the 
 
 Tabs: *Overview* (share of trackers with a valid top of pile, ground elevations, **average
 reveal**, a "to look at" list that opens the matching trackers in Results, progress by block,
-last activity), *Results*, **Map** (2D plan, see below), *3D*, **Plots** (see below), *Import* (drop zones and the
+last activity), *Results*, **Map** (2D plan, see below), *3D*, **Production** (dispatch and installation), **Plots** (see below), *Import* (drop zones and the
 import history) and *Settings*, in four sections: **Design limits** (reveal window, angle limit,
 rounding, flood, set-out), **Survey import** (matching tolerances, watch folder), **Outputs**
 (installers' files, ArcGIS) and **Database** (backup, shared database).
@@ -332,20 +332,21 @@ The coordinate system is **GDA2020 / MGA zone 56 (EPSG:7856)** by default; anoth
   page → *Update data* → *Overwrite entire layer* with the new file.
 - **QGIS** opens it directly too.
 
-### Dispatch and installation
+### Dispatch and installation (Production tab)
 
-Each pile can be ticked **dispatched** (sent to the field) and **installed**:
+The **Production** tab (right of Results) lists the piles, tracker by tracker: pile ID, tracker,
+block, **Dispatched**, **Installed**, with the totals at the top and filters (search, block, not
+dispatched / dispatched / installed).
 
-- **One pile**: the *Dispatched* / *Installed* boxes in the pile table of a tracker (Results), or
-  in a pile's details on the Map or in 3D.
-- **Several piles at once**: tick piles in the pile table (the box in its header selects them
-  all), or trackers in the tracker table (their piles), or hold **Shift and drag a box on the
-  Map** (Shift + Ctrl adds to the selection); a bar then offers *Mark dispatched*, *Mark
+- **One pile**: tick its box. Also in a pile's details on the Map or in 3D.
+- **A whole tracker**: tick the box on the tracker's line (its piles shown in the list).
+- **Several at once**: select piles or trackers with the boxes on the left (or hold **Shift and
+  drag a box on the Map**, Shift + Ctrl to add); a bar then offers *Mark dispatched*, *Mark
   installed* and *Undo*.
 
 Every tick is recorded with its date and the computer's name (never deleted: unticking is a new
-record) and shared with the other computers like the imports. The tracker table has *Dispatched* /
-*Installed* columns (piles of the tracker), the Map a *Dispatch & installation* colour, and the
+record) and shared with the other computers like the imports. Results can show *Dispatched* /
+*Installed* columns (Columns button), the Map has a *Dispatch & installation* colour, and the
 exports *Dispatched*, *Dispatched On*, *Installed*, *Installed On* columns.
 
 **Survey and LIDAR positions**: the exports (*Excel custom*) can include *Survey Easting /

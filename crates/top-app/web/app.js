@@ -745,7 +745,6 @@ function filteredTrackers() {
 }
 
 const TRACKER_COLS = [
-  { key: 'sel', label: '<input type="checkbox" data-tsel-all aria-label="Select the trackers shown">', fixed: true, noChoose: true, cls: 'sel-cell', cell: (t) => `<input type="checkbox" data-tsel="${esc(t.tracker)}"${trackerSel.has(t.tracker) ? ' checked' : ''} aria-label="Select ${esc(t.tracker)}">` },
   { key: 'tracker', label: 'Tracker', fixed: true, sort: (t) => t.tracker, cell: (t) => `<b>${esc(t.tracker)}</b>` },
   { key: 'block', label: 'Block', sort: (t) => t.block, cell: (t) => esc(t.block) },
   { key: 'section', label: 'Section', hidden: true, sort: (t) => t.section ?? '', cell: (t) => esc(t.section ?? '') },
@@ -761,8 +760,8 @@ const TRACKER_COLS = [
   { key: 'max_shift', label: 'Max shift (m)', cls: 'num', hidden: true, tip: 'Largest set-out move along the tracker', sort: (t) => t.max_shift ?? -1, cell: (t) => (t.max_shift == null ? '' : fmt(t.max_shift, dc())) },
   { key: 'span_error', label: 'Span check (mm)', cls: 'num', hidden: true, tip: 'Largest difference between a span along the tube and its design length', sort: (t) => t.span_error ?? -1, cell: (t) => (t.span_error == null ? '' : (t.span_error * 1000).toFixed(1)) },
   { key: 'max_row_dev', label: 'Off rows (cm)', cls: 'num', get hidden() { return !cache.summary?.settings?.align_rows; }, tip: 'Largest distance of a top from the line through the neighbouring rows (see Settings > Design limits > Neighbouring rows)', sort: (t) => Math.abs(t.max_row_dev ?? -1), cell: (t) => (t.max_row_dev == null ? '' : `${(Math.abs(t.max_row_dev) * 100).toFixed(0)}${t.aligned ? '' : ' <span class="muted" title="Not aligned">·</span>'}`) },
-  { key: 'dispatched', label: 'Dispatched', cls: 'num', group: 'Site', tip: 'Piles of the tracker marked dispatched', sort: (t) => siteCount(t, 'disp'), cell: (t) => countCell(siteCount(t, 'disp'), t.n_piles) },
-  { key: 'installed', label: 'Installed', cls: 'num', group: 'Site', tip: 'Piles of the tracker marked installed', sort: (t) => siteCount(t, 'inst'), cell: (t) => countCell(siteCount(t, 'inst'), t.n_piles) },
+  { key: 'dispatched', label: 'Dispatched', cls: 'num', group: 'Site', hidden: true, tip: 'Piles of the tracker marked dispatched', sort: (t) => siteCount(t, 'disp'), cell: (t) => countCell(siteCount(t, 'disp'), t.n_piles) },
+  { key: 'installed', label: 'Installed', cls: 'num', group: 'Site', hidden: true, tip: 'Piles of the tracker marked installed', sort: (t) => siteCount(t, 'inst'), cell: (t) => countCell(siteCount(t, 'inst'), t.n_piles) },
   { key: 'run_at', label: 'Result of', hidden: true, sort: (t) => t.run_at ?? '', cell: (t) => `<span class="muted">${esc(t.run_at?.slice(0, 16) ?? '')}</span>` },
 ];
 let trackerColsButton = false;
@@ -802,7 +801,6 @@ function drawTrackerTable() {
     renderDetail(cache.state.trackers.find((t) => t.tracker === rs.selected));
   }));
   $('#show-more')?.addEventListener('click', () => { rs.limit += 400; drawTrackerTable(); });
-  drawTrackerBulk();
 }
 
 ['#f-search', '#f-block', '#f-status', '#f-stale', '#f-flood', '#f-steep'].forEach((s) => $(s).addEventListener('input', () => { rs.limit = 400; if (cache.state) drawTrackerTable(); }));
@@ -814,10 +812,9 @@ function pileCols(t) {
   const hasFlood = t.n_flood > 0;
   const used = (i, k) => (p.zsrc[i] === k ? 'used' : 'muted');
   return [
-    { key: 'sel', label: '<input type="checkbox" data-psel-all aria-label="Select every pile of the tracker">', fixed: true, noChoose: true, cls: 'sel-cell', cell: (i) => `<input type="checkbox" data-psel="${i}"${pileSel.has(i) ? ' checked' : ''} aria-label="Select ${esc(p.id[i])}">` },
     { key: 'pile', label: 'Pile', fixed: true, cell: (i) => esc(p.id[i]) },
-    { key: 'disp', label: 'Dispatched', group: 'Site', cls: 'tick', cell: (i) => `<input type="checkbox" data-status="dispatched" data-i="${i}"${p.disp[i] ? ` checked title="Dispatched ${esc(String(p.disp[i]).slice(0, 10))}"` : ''} aria-label="${esc(p.id[i])} dispatched">` },
-    { key: 'inst', label: 'Installed', group: 'Site', cls: 'tick', cell: (i) => `<input type="checkbox" data-status="installed" data-i="${i}"${p.inst[i] ? ` checked title="Installed ${esc(String(p.inst[i]).slice(0, 10))}"` : ''} aria-label="${esc(p.id[i])} installed">` },
+    { key: 'disp', label: 'Dispatched', group: 'Site', hidden: true, cell: (i) => (p.disp[i] ? `✓ <span class="muted">${esc(String(p.disp[i]).slice(0, 10))}</span>` : '') },
+    { key: 'inst', label: 'Installed', group: 'Site', hidden: true, cell: (i) => (p.inst[i] ? `✓ <span class="muted">${esc(String(p.inst[i]).slice(0, 10))}</span>` : '') },
     { key: 'type', label: 'Type', cell: (i) => `<span class="type-cell">${swatch(p.color[i])}${esc(p.type[i])}${isMotor(p.type[i]) ? ' <span class="motor-tag" title="Motor pile">M</span>' : ''}</span>` },
     { key: 'desc', label: 'Description', hidden: true, when: p.desc[t.first_pile] !== '', cell: (i) => esc(p.desc[i]) },
     { key: 'part', label: 'Part number', hidden: true, when: p.part[t.first_pile] !== '', cell: (i) => esc(p.part[i]) },
@@ -857,12 +854,8 @@ const pileColsButton = columnsButton('piles', () => pileCols(pileColsFor), () =>
 function drawPileTable(t) {
   const cols = visibleColumns('piles', pileCols(t));
   const ids = Array.from({ length: t.n_piles }, (_, k) => t.first_pile + k);
-  // A new tracker: a new selection.
-  for (const i of [...pileSel]) if (i < t.first_pile || i >= t.first_pile + t.n_piles) pileSel.delete(i);
   $('#pile-table').innerHTML = `<thead><tr>${headCells(cols)}</tr></thead><tbody>${ids.map((i) => `<tr>${cols.map((c) => `<td class="${c.cls || ''} ${c.td ? c.td(i) : ''}">${c.cell(i)}</td>`).join('')}</tr>`).join('')}</tbody>`;
-  const all = $('#pile-table [data-psel-all]');
-  if (all) all.checked = ids.every((i) => pileSel.has(i));
-  drawPileBulk();
+
 }
 
 function renderDetail(t) {
@@ -899,7 +892,6 @@ function renderDetail(t) {
       </div></div>` : ''}
     </div>
     <div class="sub-head"><h3>Piles</h3><span id="pile-cols"></span></div>
-    <div class="bulk" id="pile-bulk" hidden></div>
     <div class="table-wrap"><table id="pile-table"></table></div>`;
   pileColsFor = t;
   $('#pile-cols').appendChild(pileColsButton);
@@ -1431,6 +1423,7 @@ async function setPileStatus(idx, kind, on) {
 }
 
 function afterStatusChange() {
+  if (current === 'production') drawProduction();
   if (current === 'results') {
     drawTrackerTable();
     if (pileColsFor) drawPileTable(pileColsFor);
@@ -1457,9 +1450,10 @@ function bulkBar(el, idx, label, onClear) {
   };
 }
 
-/** Piles selected in the pile table of the open tracker, and trackers in the tracker table. */
-const pileSel = new Set();
-const trackerSel = new Set();
+/** Production tab: piles (indices) and trackers (names) selected for a change. */
+const prodSel = new Set();
+const prodTrk = new Set();
+const ps = { limit: 300 };
 
 function trackerPiles(names) {
   const out = [];
@@ -1467,38 +1461,92 @@ function trackerPiles(names) {
   return out;
 }
 
-function drawTrackerBulk() {
-  const idx = trackerPiles(trackerSel);
-  bulkBar($('#tracker-bulk'), idx, `${int(trackerSel.size)} tracker${trackerSel.size === 1 ? '' : 's'} selected (${int(idx.length)} piles)`, () => { trackerSel.clear(); drawTrackerTable(); });
+/** Trackers of the Production list, with the piles shown for each. */
+function prodRows() {
+  const p = cache.state.piles;
+  const q = $('#p-search').value.trim().toLowerCase();
+  const block = $('#p-block').value;
+  const want = $('#p-state').value;
+  const keep = (i) => (want === 'todo' ? !p.disp[i] && !p.inst[i] : want === 'disp' ? !!p.disp[i] && !p.inst[i] : want === 'inst' ? !!p.inst[i] : true);
+  const out = [];
+  for (const t of cache.state.trackers) {
+    if (block && t.block !== block) continue;
+    const trackerHit = !q || t.tracker.toLowerCase().includes(q);
+    const piles = [];
+    for (let i = t.first_pile; i < t.first_pile + t.n_piles; i++) {
+      if (keep(i) && (trackerHit || p.id[i].toLowerCase().includes(q))) piles.push(i);
+    }
+    if (piles.length) out.push([t, piles]);
+  }
+  return out;
 }
 
-function drawPileBulk() {
-  const el = $('#pile-bulk');
-  if (!el) return;
-  bulkBar(el, [...pileSel], `${int(pileSel.size)} pile${pileSel.size === 1 ? '' : 's'} selected`, () => { pileSel.clear(); drawPileTable(pileColsFor); });
+function drawProduction() {
+  const p = cache.state.piles;
+  const n = p.id.length;
+  let disp = 0, inst = 0;
+  for (let i = 0; i < n; i++) { if (p.disp[i]) disp += 1; if (p.inst[i]) inst += 1; }
+  const pct = (a) => (n ? `${((100 * a) / n).toFixed(1)} %` : '');
+  $('#prod-stats').innerHTML = `<div class="stat"><b>${int(n)}</b><span>piles</span></div>
+    <div class="stat"><b>${int(disp)}</b><span>dispatched · ${pct(disp)}</span></div>
+    <div class="stat"><b>${int(inst)}</b><span>installed · ${pct(inst)}</span></div>
+    <div class="stat"><b>${int(n - disp)}</b><span>not dispatched yet</span></div>`;
+  const rows = prodRows();
+  const piles = rows.reduce((a, [, ps]) => a + ps.length, 0);
+  $('#p-count').textContent = `${int(rows.length)} tracker${rows.length === 1 ? '' : 's'} · ${int(piles)} pile${piles === 1 ? '' : 's'}`;
+  const tick = (kind, i, on) => `<input type="checkbox" data-status="${kind}" data-i="${i}"${on ? ` checked title="${kind === 'dispatched' ? 'Dispatched' : 'Installed'} ${esc(String(on).slice(0, 10))}"` : ''} aria-label="${esc(p.id[i])} ${kind}">`;
+  const html = [];
+  for (const [t, list] of rows.slice(0, ps.limit)) {
+    const all = (col) => list.every((i) => col[i]);
+    const count = (col) => list.filter((i) => col[i]).length;
+    html.push(`<tr class="trk"><td class="sel-cell"><input type="checkbox" data-ptrk="${esc(t.tracker)}"${prodTrk.has(t.tracker) ? ' checked' : ''} aria-label="Select tracker ${esc(t.tracker)}"></td>
+      <td>${esc(t.tracker)}</td><td></td><td>${esc(t.block)}</td>
+      <td class="tick"><input type="checkbox" data-trk-status="dispatched" data-t="${esc(t.tracker)}"${all(p.disp) ? ' checked' : ''} aria-label="All of ${esc(t.tracker)} dispatched"> <span class="count">${count(p.disp)}/${list.length}</span></td>
+      <td class="tick"><input type="checkbox" data-trk-status="installed" data-t="${esc(t.tracker)}"${all(p.inst) ? ' checked' : ''} aria-label="All of ${esc(t.tracker)} installed"> <span class="count">${count(p.inst)}/${list.length}</span></td></tr>`);
+    for (const i of list) {
+      html.push(`<tr><td class="sel-cell"><input type="checkbox" data-psel="${i}"${prodSel.has(i) ? ' checked' : ''} aria-label="Select ${esc(p.id[i])}"></td>
+        <td class="pile">${esc(p.id[i])}</td><td class="muted">${esc(t.tracker)}</td><td class="muted">${esc(t.block)}</td>
+        <td class="tick">${tick('dispatched', i, p.disp[i])}</td><td class="tick">${tick('installed', i, p.inst[i])}</td></tr>`);
+    }
+  }
+  const more = rows.length > ps.limit ? `<tr><td colspan="6" style="text-align:center"><button class="btn small" id="p-more">Show ${int(Math.min(300, rows.length - ps.limit))} more trackers</button></td></tr>` : '';
+  $('#prod-table').innerHTML = `<thead><tr><th class="sel-cell"></th><th>Pile ID</th><th>Tracker</th><th>Block</th><th class="tick">Dispatched</th><th class="tick">Installed</th></tr></thead><tbody>${html.join('') || '<tr><td colspan="6" class="muted">No pile matches these filters.</td></tr>'}${more}</tbody>`;
+  $('#p-more')?.addEventListener('click', () => { ps.limit += 300; drawProduction(); });
+  drawProdBulk();
 }
 
-// Ticks and selection boxes in the tables (the tables are redrawn, so listen on the page).
+function drawProdBulk() {
+  const idx = [...new Set([...prodSel, ...trackerPiles(prodTrk)])];
+  const parts = [prodTrk.size ? `${int(prodTrk.size)} tracker${prodTrk.size === 1 ? '' : 's'}` : '', prodSel.size ? `${int(prodSel.size)} pile${prodSel.size === 1 ? '' : 's'}` : ''].filter(Boolean);
+  bulkBar($('#prod-bulk'), idx, `${parts.join(' + ')} selected (${int(idx.length)} piles)`, () => { prodSel.clear(); prodTrk.clear(); drawProduction(); });
+}
+
+renderers.production = async () => {
+  await Promise.all([loadState(), loadSummary()]);
+  const blocks = [...new Set(cache.state.trackers.map((t) => t.block))].sort(natural);
+  fillSelect($('#p-block'), blocks.map((b) => [b, null]), 'All blocks', Object.fromEntries(blocks.map((b) => [b, `Block ${b}`])));
+  drawProduction();
+};
+['#p-search', '#p-block', '#p-state'].forEach((sel) => $(sel).addEventListener('input', () => { ps.limit = 300; if (cache.state) drawProduction(); }));
+
+// Ticks and selection boxes (the list is redrawn, so listen on the page).
 document.addEventListener('change', async (e) => {
   const box = e.target;
   if (!(box instanceof HTMLInputElement)) return;
   if (box.dataset.status != null) {
     const i = Number(box.dataset.i);
     try { await setPileStatus([i], box.dataset.status, box.checked); } catch (err) { box.checked = !box.checked; toast(err.message, true); }
+  } else if (box.dataset.trkStatus != null) {
+    // A tracker's line: every pile of it shown in the list.
+    const row = prodRows().find(([t]) => t.tracker === box.dataset.t);
+    try { await setPileStatus(row ? row[1] : [], box.dataset.trkStatus, box.checked); } catch (err) { box.checked = !box.checked; toast(err.message, true); }
   } else if (box.dataset.psel != null) {
     const i = Number(box.dataset.psel);
-    if (box.checked) pileSel.add(i); else pileSel.delete(i);
-    drawPileBulk();
-  } else if (box.hasAttribute('data-psel-all')) {
-    const t = pileColsFor;
-    for (let i = t.first_pile; i < t.first_pile + t.n_piles; i++) { if (box.checked) pileSel.add(i); else pileSel.delete(i); }
-    drawPileTable(t);
-  } else if (box.dataset.tsel != null) {
-    if (box.checked) trackerSel.add(box.dataset.tsel); else trackerSel.delete(box.dataset.tsel);
-    drawTrackerBulk();
-  } else if (box.hasAttribute('data-tsel-all')) {
-    for (const t of filteredTrackers().slice(0, rs.limit)) { if (box.checked) trackerSel.add(t.tracker); else trackerSel.delete(t.tracker); }
-    drawTrackerTable();
+    if (box.checked) prodSel.add(i); else prodSel.delete(i);
+    drawProdBulk();
+  } else if (box.dataset.ptrk != null) {
+    if (box.checked) prodTrk.add(box.dataset.ptrk); else prodTrk.delete(box.dataset.ptrk);
+    drawProdBulk();
   }
 });
 
