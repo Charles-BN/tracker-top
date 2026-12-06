@@ -484,6 +484,18 @@ The **Map** tab draws every pile in plan (design positions, north up), coloured 
 - **Off neighbouring rows**, by pile or by tracker (its worst pile): distance of the top from the
   line through the neighbouring rows, in bands (within 2 cm, 2–5, 5–10, over 10 cm); hovering a
   pile says how far above or below (see *Neighbouring rows*).
+- **Tube slope (steep trackers)**: each tracker's tube slope, under half the warning slope, up to
+  it, and steep (over *Settings → Design limits → Slope warning*);
+- **Flood**, by pile (raised above the flood level / flood value but not raised / no flood value)
+  or by tracker (has raised piles / has flood values / none);
+- **Angle change between spans**: the angle change at each pile against the limit (under half,
+  up to 90 %, near the limit, over it);
+- **Any value…**: pick any number in the second list (reveal, top, ground in use, survey, LIDAR,
+  survey − LIDAR, cut/fill, angle change, set-out shift, survey offset, number of surveys, flood
+  value and level, lowest allowed top, off neighbouring rows, or a tracker value: tube slope,
+  largest angle change, cut/fill or shift, span check). Signed values are blue below 0 and red
+  above; the others go light to dark from lowest to highest. The scale ends leave out the extreme
+  2 % so one outlier does not wash out the rest; hovering a pile gives its exact value.
 
 Each **block is outlined**: one line around all its piles, made only of straight segments along
 the trackers (north-south) and across them (east-west), 2 m beyond the end piles and half a row

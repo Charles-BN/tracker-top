@@ -36,6 +36,41 @@ export const MODES = {
   rows: 'Off neighbouring rows (pile)',
   rowsTracker: 'Off neighbouring rows (tracker)',
   site: 'Dispatch & installation',
+  steep: 'Tube slope (steep trackers)',
+  flood: 'Flood (pile)',
+  floodTracker: 'Flood (tracker)',
+  angle: 'Angle change between spans',
+  value: 'Any value',
+};
+
+/**
+ * Values the map can colour any pile by ("Any value"): per pile, or per
+ * tracker (every pile of it). `signed`: centred on 0 (blue below, red
+ * above); else a one-hue scale from the lowest to the highest value.
+ */
+export const VALUE_FIELDS = {
+  rev: { label: 'Reveal / tube height (m)', get: (p, t, i) => p.rev[i] },
+  top: { label: 'Top of pile (m)', get: (p, t, i) => p.top[i] },
+  line: { label: 'Torque tube elevation (m)', get: (p, t, i) => p.line[i] },
+  z: { label: 'Ground in use (m)', get: (p, t, i) => p.z[i] },
+  zs: { label: 'Survey ground (m)', get: (p, t, i) => p.zs[i] },
+  zl: { label: 'LIDAR ground (m)', get: (p, t, i) => p.zl[i] },
+  diff: { label: 'Survey − LIDAR (m)', signed: true, get: (p, t, i) => (p.zs[i] != null && p.zl[i] != null ? p.zs[i] - p.zl[i] : null) },
+  cf: { label: 'Cut / fill (m)', signed: true, get: (p, t, i) => p.cf[i] },
+  ang: { label: 'Angle change at the pile (°)', signed: true, get: (p, t, i) => p.ang[i] },
+  shift: { label: 'Set-out shift along the tracker (m)', signed: true, get: (p, t, i) => p.shift[i] },
+  offset: { label: 'Survey point off design position (m)', get: (p, t, i) => p.offset[i] },
+  nsurv: { label: 'Number of surveys', get: (p, t, i) => p.nsurv[i] },
+  flood: { label: 'Flood value', get: (p, t, i) => p.flood[i] },
+  flvl: { label: 'Flood water level (m)', get: (p, t, i) => p.flvl[i] },
+  mintop: { label: 'Lowest allowed top, flood (m)', get: (p, t, i) => p.mintop[i] },
+  rdev: { label: 'Off neighbouring rows (m)', signed: true, get: (p, t, i) => p.rdev[i] },
+  slope: { label: 'Tracker: tube slope (%)', get: (p, t) => t.tube_slope_pct },
+  tang: { label: 'Tracker: largest angle change (°)', get: (p, t) => t.max_angle_deg },
+  tcf: { label: 'Tracker: largest cut/fill (m)', get: (p, t) => t.max_cut_fill },
+  tshift: { label: 'Tracker: largest set-out shift (m)', get: (p, t) => t.max_shift },
+  tspan: { label: 'Tracker: span check (mm)', get: (p, t) => (t.span_error == null ? null : t.span_error * 1000) },
+  trdev: { label: 'Tracker: off neighbouring rows (m)', get: (p, t) => (t.max_row_dev == null ? null : Math.abs(t.max_row_dev)) },
 };
 
 /** Bands of distance from the line through the neighbouring rows (m). */
@@ -73,6 +108,7 @@ export class Map2D {
     host.appendChild(this.tip);
     this.ctx = this.canvas.getContext('2d');
     this.mode = 'coverage';
+    this.field = 'rev';
     this.opts = { lines: true, labels: true, outlines: true };
     this.outlines = [];
     this.rawOutlines = [];
@@ -149,7 +185,14 @@ export class Map2D {
 
   /** Name of the colour mode (the reveal is the tube height when heights are on the tube). */
   modeName() {
+    if (this.mode === 'value') return (VALUE_FIELDS[this.field] || VALUE_FIELDS.rev).label;
     return this.mode === 'reveal' && this.summary?.settings?.technology === 'tube' ? 'Tube height (TTH)' : MODES[this.mode];
+  }
+
+  /** The value shown by the "Any value" mode (a key of VALUE_FIELDS). */
+  setField(key) {
+    this.field = key;
+    if (this.mode === 'value') { this.hidden.clear(); this.classify(); this.draw(); }
   }
 
   setMode(mode) {
@@ -237,6 +280,75 @@ export class Map2D {
       const band = (v) => (v == null ? ROW_BANDS.length : ROW_BANDS.findIndex(([lim]) => Math.abs(v) <= lim));
       const worst = this.mode === 'rowsTracker' ? this.state.trackers.map((t) => t.max_row_dev) : null;
       for (let i = 0; i < n; i++) cls[i] = band(worst ? worst[this.data.trackerOf[i]] : p.rdev[i]);
+    } else if (this.mode === 'steep') {
+      // Tube slope of each tracker, in bands of the warning threshold.
+      const warn = s.slope_warn_pct;
+      const steps = dark ? [BLUE[5], BLUE[3], BLUE[1]] : [BLUE[1], BLUE[3], BLUE[5]];
+      classes = [
+        { label: `Under ${(warn / 2).toFixed(1)} %`, color: steps[0] },
+        { label: `${(warn / 2).toFixed(1)} – ${warn.toFixed(1)} %`, color: steps[1] },
+        { label: `Steep: over ${warn.toFixed(1)} %`, color: STATUS.Graded[0] },
+        { label: 'No result', color: pal.dim },
+      ];
+      const band = this.state.trackers.map((t) => (t.tube_slope_pct == null ? 3 : t.tube_slope_pct > warn ? 2 : t.tube_slope_pct > warn / 2 ? 1 : 0));
+      for (let i = 0; i < n; i++) cls[i] = band[this.data.trackerOf[i]];
+    } else if (this.mode === 'flood' || this.mode === 'floodTracker') {
+      classes = [
+        { label: this.mode === 'flood' ? 'Raised above the flood level' : 'Tracker with piles raised for flood', color: pal.s2 },
+        { label: this.mode === 'flood' ? 'Flood value, not raised' : 'Tracker with flood values, none raised', color: pal.s1 },
+        { label: 'No flood value', color: pal.dim },
+      ];
+      if (this.mode === 'flood') {
+        for (let i = 0; i < n; i++) cls[i] = p.mta[i] ? 0 : p.flood[i] != null ? 1 : 2;
+      } else {
+        const band = this.state.trackers.map((t) => (t.n_flood_raised ? 0 : t.n_flood ? 1 : 2));
+        for (let i = 0; i < n; i++) cls[i] = band[this.data.trackerOf[i]];
+      }
+    } else if (this.mode === 'angle') {
+      // Angle change at each pile, against the limit.
+      const lim = s.max_angle_deg;
+      const steps = dark ? [BLUE[5], BLUE[3], BLUE[1]] : [BLUE[1], BLUE[3], BLUE[5]];
+      classes = [
+        { label: `Under ${(lim / 2).toFixed(2)}°`, color: steps[0] },
+        { label: `${(lim / 2).toFixed(2)} – ${(lim * 0.9).toFixed(2)}°`, color: steps[1] },
+        { label: `${(lim * 0.9).toFixed(2)} – ${lim.toFixed(2)}° (near the limit)`, color: steps[2] },
+        { label: `Over the ${lim.toFixed(2)}° limit`, color: STATUS.NonCompliant[0] },
+        { label: 'No result', color: pal.dim },
+      ];
+      for (let i = 0; i < n; i++) {
+        const a = p.ang[i] == null ? null : Math.abs(p.ang[i]);
+        cls[i] = a == null ? 4 : a > lim + 0.001 ? 3 : a > lim * 0.9 ? 2 : a > lim / 2 ? 1 : 0;
+      }
+    } else if (this.mode === 'value') {
+      // Any value, on a scale from its spread over the site.
+      const f = VALUE_FIELDS[this.field] || VALUE_FIELDS.rev;
+      const val = new Float64Array(n).fill(NaN);
+      for (let i = 0; i < n; i++) {
+        const v = f.get(p, this.state.trackers[this.data.trackerOf[i]], i);
+        if (v != null && Number.isFinite(v)) val[i] = v;
+      }
+      const sorted = [...val].filter((v) => !Number.isNaN(v)).sort((u, v) => u - v);
+      const q = (k) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(k * (sorted.length - 1))))];
+      let lo, hi, stops;
+      if (f.signed) {
+        const a = sorted.map(Math.abs).sort((u, v) => u - v);
+        const span = a.length ? a[Math.floor(a.length * 0.98)] || a[a.length - 1] || 1 : 1;
+        lo = -span; hi = span;
+        stops = [DIV_NEG[0], DIV_NEG[1], DIV_NEG[2], pal.mid, DIV_POS[0], DIV_POS[1], DIV_POS[2]];
+      } else {
+        lo = sorted.length ? q(0.02) : 0; hi = sorted.length ? q(0.98) : 1;
+        if (hi - lo < 1e-9) hi = lo + 1;
+        stops = dark ? [BLUE[6], BLUE[4], BLUE[2], BLUE[0]] : [BLUE[0], BLUE[2], BLUE[4], BLUE[6]];
+      }
+      for (let b = 0; b < BUCKETS; b++) classes.push({ color: rampColor(stops, b / (BUCKETS - 1)), ramp: true });
+      classes.push({ label: 'No value', color: pal.dim });
+      for (let i = 0; i < n; i++) {
+        cls[i] = Number.isNaN(val[i]) ? BUCKETS : Math.round(((Math.max(lo, Math.min(hi, val[i])) - lo) / (hi - lo)) * (BUCKETS - 1));
+      }
+      const mag = Math.max(Math.abs(lo), Math.abs(hi));
+      const d = mag >= 100 ? 1 : mag >= 10 ? 2 : 3;
+      const fmt = (v) => (f.signed && v > 0 ? '+' : '') + v.toFixed(d).replace(/^-/, '−');
+      legend = { stops, lo: fmt(lo), hi: fmt(hi), title: `${f.label}${sorted.length ? `: ${sorted.length.toLocaleString()} piles, ${f.signed ? 'blue below 0, red above' : 'lowest to highest'} (the extreme 2 % at the ends)` : ': no value yet'}` };
     } else if (this.mode === 'site') {
       classes = [
         { label: 'Installed', color: pal.good },
@@ -697,6 +809,15 @@ export class Map2D {
       installers: c.label,
       colors: `${p.type[i] || '–'} · ${p.color[i] || 'no colour'}`,
       rows: p.rdev[i] == null ? c.label : rowText(p.rdev[i]),
+      steep: t.tube_slope_pct == null ? 'no result' : `tube slope ${t.tube_slope_pct.toFixed(2)} %`,
+      flood: p.flood[i] == null ? 'no flood value' : `flood ${p.flood[i].toFixed(2)}${p.mta[i] ? ' · raised' : ''}`,
+      floodTracker: t.n_flood ? `${t.n_flood_raised} of ${t.n_flood} flood piles raised` : 'no flood value',
+      angle: p.ang[i] == null ? 'no result' : `angle change ${p.ang[i].toFixed(3)}°`,
+      value: (() => {
+        const f = VALUE_FIELDS[this.field] || VALUE_FIELDS.rev;
+        const v = f.get(p, t, i);
+        return v == null || !Number.isFinite(v) ? `${f.label}: no value` : `${f.label}: ${Math.abs(v) >= 100 ? v.toFixed(2) : v.toFixed(3)}`;
+      })(),
       site: p.inst[i] ? `installed ${String(p.inst[i]).slice(0, 10)}` : p.disp[i] ? `dispatched ${String(p.disp[i]).slice(0, 10)}` : 'not dispatched',
       rowsTracker: t.max_row_dev == null ? c.label : `tracker's worst ${Math.round(Math.abs(t.max_row_dev) * 100)} cm${p.rdev[i] == null ? '' : ` · this pile ${rowText(p.rdev[i])}`}`,
     }[this.mode];
