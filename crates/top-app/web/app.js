@@ -1006,9 +1006,11 @@ renderers.map = async () => {
   const [state, sum] = await Promise.all([loadState(), loadSummary()]);
   nameHeightModes();
   if (!map) {
-    const { Map2D } = await import('./map2d.js');
+    const { Map2D, VALUE_FIELDS } = await import('./map2d.js');
     map = new Map2D($('#m2-main'), $('#m2-legend'), (i) => showPileInfo(i, '#m2-info'));
-    $('#m2-mode').addEventListener('change', (e) => map.setMode(e.target.value));
+    $('#m2-field').innerHTML = Object.entries(VALUE_FIELDS).map(([k, f]) => `<option value="${k}">${esc(f.label)}</option>`).join('');
+    $('#m2-field').addEventListener('change', (e) => map.setField(e.target.value));
+    $('#m2-mode').addEventListener('change', (e) => { $('#m2-field-wrap').hidden = e.target.value !== 'value'; map.setMode(e.target.value); });
     map.onSelect = (idx) => bulkBar($('#m2-bulk'), idx, `${int(idx.length)} pile${idx.length === 1 ? '' : 's'} selected`, () => map.clearPicked());
     $('#m2-block').addEventListener('change', (e) => map.setBlock(e.target.value));
     $('#m2-lines').addEventListener('change', (e) => map.setOptions({ lines: e.target.checked }));
