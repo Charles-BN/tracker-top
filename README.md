@@ -134,12 +134,40 @@ One SQLite file holds everything:
 | Part | Rule |
 |---|---|
 | **Piles** (the core: ID, tracker, block, section, tracker type, Easting, Northing, pile type, colour) | Immutable. A later master list may only *add* new pile IDs; a file that changes an existing pile is refused whole. Enforced by database triggers, not just by the app. |
+| **Amendments** (corrections of pile type, colour, tracker type, description, part number) | Append-only, voidable. Applied on top of the piles, oldest first, each change kept with its value before. See *Amending the master list*. |
 | **Imports** (every file, with its report) | Never deleted. A survey or LIDAR import can be *voided* (with a reason); its elevations stop being used and affected trackers are re-optimised. |
 | **Elevations** (ground Z per pile per import) | Append-only. In use: the latest field survey of the pile, else its LIDAR / design value. |
 | **Flood values** (per pile per import) | Append-only, voidable. In use: the latest one. Kept out of the core so they can be loaded or corrected later. |
 | **Runs** (optimisation results) | Append-only. A tracker's current result is its latest run; results older than the current elevations or settings are flagged *out of date*. |
 
 The same file imported twice is refused (it is recognised by content, not by name).
+
+### Amending the master list
+
+When the master list turns out wrong after surveys have come in (a few hundred piles change type,
+say), there is no need to start a new database and import everything again. In *Import → Master
+pile list*, **Amend pile types…** takes a file with the pile ID and the corrected columns:
+
+- **What it can change**: pile type, colour, tracker type, description and part number of piles
+  already in the master list. Only the columns in the file are compared; an empty cell changes
+  nothing; the file may hold only the piles that change (or the whole amended master list).
+- **What stays locked**: a pile's tracker, block, section, Easting and Northing. A file in which
+  one of them differs from the master list, or with a pile the master list does not have (import
+  new piles as a master list), is refused whole, so a wrong file cannot move piles.
+- **Preview first**: what changes, from what to what, on how many piles and trackers, and how
+  many trackers will be re-optimised. Nothing changes until you apply it, with a reason.
+- **Kept and undoable**: the master list rows themselves are never touched; every change is
+  recorded with its value before, and the amendments in use are applied on top of the master list
+  wherever piles are read (results, map, exports, installers' files). *Master list amendments*
+  (below the import history) lists them; **Void…** brings back the values before (or what a later
+  amendment gives), and the file can then be applied again.
+- **Everything else stays**: surveys, LIDAR, flood values, dispatch and installation ticks and
+  installers' ticks are untouched. Trackers whose pile types or descriptions change are
+  re-optimised (a type can change the reveal limits, the drop below the tube, or which pile is the
+  motor pile); a colour, tracker type or part number change re-optimises nothing.
+- **Shared database**: amendments and their voids reach the other computers like the imports.
+  A database with an amendment is marked schema 6, so that an older program, which would use the
+  original pile types, refuses to open it: update every computer that shares the database.
 
 ### Survey files
 
@@ -671,5 +699,6 @@ docs/             how the code works
   program refuses a database once a 0.6 program has opened it (schema 4), so update every computer
   that shares a database. A database with heights on the torque tube (ATI, see *Tracker
   technologies*) is marked schema 5: programs older than 0.7 refuse it (they would put every pile
-  top on the tube); other databases stay schema 4.
+  top on the tube); other databases stay schema 4. A database whose master list was amended is
+  marked schema 6 (see *Amending the master list*): programs older than 0.8 refuse it.
 - Real Google sign-in / Drive API (needs the OAuth client ID, see *Shared database*).

@@ -76,6 +76,8 @@ pub struct SyncReport {
     pub exports_added: usize,
     /// "Issued to installers" ticks of this computer added to the shared copy.
     pub issues_added: usize,
+    /// Master list amendments of this computer added to the shared copy.
+    pub amendments_added: usize,
     /// Shared settings taken from this computer because they are newer.
     pub settings_kept: Vec<String>,
     /// Who saved the shared copy last.
@@ -653,6 +655,93 @@ impl Store {
             tx.execute(
                 "INSERT INTO pile_status (uid, pile_id, kind, value, at, by) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![uid, pile, kind, value, at, by],
+            )
+            .map_err(err)?;
+        }
+
+        // Master list amendments: a union, and voids made here carried over.
+        let their_amend: HashMap<String, bool> = {
+            let mut st = tx.prepare("SELECT uid, voided_at IS NOT NULL FROM amendments").map_err(err)?;
+            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(err)?
+                .collect::<rusqlite::Result<_>>()
+                .map_err(err)?
+        };
+        let mut st = self
+            .conn
+            .prepare(
+                "SELECT uid, file_name, sha256, amended_at, by, reason, report, voided_at, void_reason
+                 FROM amendments ORDER BY amend_id",
+            )
+            .map_err(err)?;
+        type AmendCopy = (String, String, String, String, String, String, String, Option<String>, Option<String>);
+        let mine_amend: Vec<AmendCopy> = st
+            .query_map([], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                    r.get(8)?,
+                ))
+            })
+            .map_err(err)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(err)?;
+        for (uid, file, sha, at, by, reason, rep, voided, void_reason) in mine_amend {
+            match their_amend.get(&uid) {
+                Some(true) => continue,
+                Some(false) => {
+                    if voided.is_some() {
+                        tx.execute(
+                            "UPDATE amendments SET voided_at = ?1, void_reason = ?2 WHERE uid = ?3",
+                            params![voided, void_reason, uid],
+                        )
+                        .map_err(err)?;
+                        report.voids_applied += 1;
+                    }
+                    continue;
+                }
+                None => {}
+            }
+            tx.execute(
+                "INSERT INTO amendments (uid, file_name, sha256, amended_at, by, reason, report, voided_at, void_reason)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![uid, file, sha, at, by, reason, rep, voided, void_reason],
+            )
+            .map_err(err)?;
+            let mut st = self
+                .conn
+                .prepare("SELECT pile_id, field, old_value, new_value FROM pile_amendments WHERE amend_uid = ?1")
+                .map_err(err)?;
+            let rows = st
+                .query_map([&uid], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                    ))
+                })
+                .map_err(err)?;
+            for row in rows {
+                let (pile, field, old, new) = row.map_err(err)?;
+                tx.execute(
+                    "INSERT INTO pile_amendments (amend_uid, pile_id, field, old_value, new_value) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![uid, pile, field, old, new],
+                )
+                .map_err(|e| format!("cannot merge the amendment {file}: {e}"))?;
+            }
+            report.amendments_added += 1;
+        }
+        if report.amendments_added > 0 {
+            tx.execute(
+                "UPDATE meta SET value = ?1 WHERE key = 'schema_version'",
+                [crate::store::SCHEMA_AMEND],
             )
             .map_err(err)?;
         }
