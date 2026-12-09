@@ -481,6 +481,8 @@ The **Map** tab draws every pile in plan (design positions, north up), coloured 
   than LIDAR, red: higher);
 - **Installers' file** by block: sent, complete but not sent yet, not complete;
 - **Pile colours** from the master list (one colour per pile type, e.g. RED · SAP-7).
+- **Dispatch & installation**: installed (green), dispatched but not installed yet (blue), and the
+  piles not dispatched yet in their pile type's colour, washed out so the blue and green stand out;
 - **Off neighbouring rows**, by pile or by tracker (its worst pile): distance of the top from the
   line through the neighbouring rows, in bands (within 2 cm, 2–5, 5–10, over 10 cm); hovering a
   pile says how far above or below (see *Neighbouring rows*).

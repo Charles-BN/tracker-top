@@ -87,6 +87,49 @@ function rampColor(stops, t) {
   const a = hexRgb(stops[i]), b = hexRgb(stops[i + 1]);
   return `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(',')})`;
 }
+/** A CSS colour name or value ("RED", "light blue", "#c00") as #rrggbb, or null. */
+let probeCtx = null;
+function cssColor(name) {
+  const v = String(name || '').trim().toLowerCase().replace(/\s+/g, '');
+  if (!v) return null;
+  probeCtx ||= document.createElement('canvas').getContext('2d');
+  probeCtx.fillStyle = '#010203';
+  probeCtx.fillStyle = v;
+  const out = probeCtx.fillStyle;
+  return (out === '#010203' && v !== '#010203') || !out.startsWith('#') ? null : out;
+}
+/** Colour `c` moved a fraction `t` of the way to `to` (both #rrggbb). */
+function mix(c, to, t) {
+  const a = hexRgb(c), b = hexRgb(to);
+  return `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * t)).join(',')})`;
+}
+/**
+ * Pile classes by the master list's colour of each pile type ("RED",
+ * "LIGHT BLUE"...): one class per colour, labelled with its pile types,
+ * for the piles whose `cls` is still -1; numbered from `first`. `wash`:
+ * [background, fraction] to wash the colours out towards the background.
+ */
+function colourClasses(p, n, cls, fallback, first = 0, wash = null, prefix = '') {
+  const keys = new Map(), classes = [];
+  for (let i = 0; i < n; i++) {
+    if (cls[i] !== -1) continue; // already classed
+    const c = String(p.color[i] || '').trim().toUpperCase();
+    let k = keys.get(c);
+    if (k === undefined) {
+      k = classes.length;
+      keys.set(c, k);
+      const base = cssColor(c) || fallback;
+      classes.push({ label: c || '(no colour)', color: wash ? mix(base, wash[0], wash[1]) : base, types: new Set() });
+    }
+    classes[k].types.add(p.type[i] || '?');
+    cls[i] = first + k;
+  }
+  for (const c of classes) {
+    c.label = `${prefix}${c.label} · ${[...c.types].sort().join(', ')}`;
+    delete c.types;
+  }
+  return classes;
+}
 /** A pile's distance from the line through its neighbouring rows, in words. */
 const rowText = (v) => (Math.abs(v) < 0.005 ? 'in line with the neighbouring rows' : `${Math.round(Math.abs(v) * 100)} cm ${v > 0 ? 'above' : 'below'} the neighbouring rows`);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -246,31 +289,9 @@ export class Map2D {
       const status = this.state.trackers.map((t) => keys.indexOf(t.status));
       for (let i = 0; i < n; i++) cls[i] = Math.max(0, status[this.data.trackerOf[i]]);
     } else if (this.mode === 'colors') {
-      // The master list's colour of each pile type ("RED", "LIGHT BLUE"...).
-      const keys = new Map();
-      const probe = document.createElement('canvas').getContext('2d');
-      const cssColor = (name) => {
-        const v = String(name || '').trim().toLowerCase().replace(/\s+/g, '');
-        if (!v) return null;
-        probe.fillStyle = '#010203';
-        probe.fillStyle = v;
-        return probe.fillStyle === '#010203' && v !== '#010203' ? null : probe.fillStyle;
-      };
-      for (let i = 0; i < n; i++) {
-        const c = String(p.color[i] || '').trim().toUpperCase();
-        let k = keys.get(c);
-        if (k === undefined) {
-          k = classes.length;
-          keys.set(c, k);
-          classes.push({ label: c || '(no colour)', color: cssColor(c) || pal.other, types: new Set() });
-        }
-        classes[k].types.add(p.type[i] || '?');
-        cls[i] = k;
-      }
-      for (const c of classes) {
-        c.label = `${c.label} · ${[...c.types].sort().join(', ')}`;
-        delete c.types;
-      }
+      // The master list's colour of each pile type.
+      cls.fill(-1);
+      classes = colourClasses(p, n, cls, pal.other);
     } else if (this.mode === 'rows' || this.mode === 'rowsTracker') {
       // One hue, the furthest the most visible: darkest on a light surface,
       // lightest on a dark one.
@@ -350,12 +371,16 @@ export class Map2D {
       const fmt = (v) => (f.signed && v > 0 ? '+' : '') + v.toFixed(d).replace(/^-/, '−');
       legend = { stops, lo: fmt(lo), hi: fmt(hi), title: `${f.label}${sorted.length ? `: ${sorted.length.toLocaleString()} piles, ${f.signed ? 'blue below 0, red above' : 'lowest to highest'} (the extreme 2 % at the ends)` : ': no value yet'}` };
     } else if (this.mode === 'site') {
+      // Installed and dispatched in full colour; the piles not dispatched yet
+      // in their pile type's colour, washed out towards the background so
+      // the blue and green stand out.
       classes = [
         { label: 'Installed', color: pal.good },
         { label: 'Dispatched, not installed yet', color: pal.s1 },
-        { label: 'Not dispatched', color: pal.dim },
       ];
-      for (let i = 0; i < n; i++) cls[i] = p.inst[i] ? 0 : p.disp[i] ? 1 : 2;
+      for (let i = 0; i < n; i++) cls[i] = p.inst[i] ? 0 : p.disp[i] ? 1 : -1;
+      const surface = cssColor(css('--surface')) || (dark ? '#1a1a19' : '#fcfcfb');
+      classes.push(...colourClasses(p, n, cls, pal.dim, 2, [surface, dark ? 0.45 : 0.55], 'Not dispatched: '));
     } else if (this.mode === 'installers') {
       const inst = new Map((this.summary.installers || []).map((b) => [b.block, b]));
       classes = [
