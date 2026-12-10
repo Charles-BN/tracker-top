@@ -62,7 +62,11 @@
         <div id="master-lock" class="lock" hidden></div>
         <p class="ink2">Every pile of the site, loaded once.</p>
         <div class="drop" data-kind="master" tabindex="0" role="button" aria-label="Choose the master pile list"><b>Drop the master pile list</b><span>or click to choose</span></div>
-        <details class="more"><summary>Accepted files</summary><p>Pile ID, Easting, Northing, pile type, colour (and tracker, block, section when available). Once loaded it can never be changed; a later file can only add new piles. A ground elevation column (such as Z LIDAR) is also recorded as LIDAR ground.</p></details>
+        <details class="more"><summary>Accepted files</summary><p>Pile ID, Easting, Northing, pile type, colour (and tracker, block, section when available). Once loaded its piles stay where they are; a later file can only add new piles. A ground elevation column (such as Z LIDAR) is also recorded as LIDAR ground.</p></details>
+        <div id="amend-box" class="amend-box" hidden>
+          <label class="btn small" style="cursor:pointer">Amend pile types…<input type="file" id="amend-file" accept=".csv,.txt,.prn,.xlsx,.xlsm,.xls,.ods" hidden></label>
+          <span class="muted">Correct the pile type, colour, tracker type, description or part number of existing piles.</span>
+        </div>
       </div>
       <div class="card import-card">
         <div class="card-head"><h2>LIDAR ground</h2><span class="tag">optional</span></div>
@@ -82,6 +86,10 @@
     <div class="card" id="history-card" style="margin-top:16px">
       <div class="card-head"><h2>Import history</h2><div class="head-tools"><span class="muted">Imports are never deleted; a voided survey stops being used.</span><span id="history-cols"></span></div></div>
       <div class="table-wrap"><table id="imports-table"></table></div>
+    </div>
+    <div class="card" id="amend-card" style="margin-top:16px" hidden>
+      <div class="card-head"><h2>Master list amendments</h2><div class="head-tools"><span class="muted">Applied on top of the master list, oldest first; a voided amendment's values stop being used.</span></div></div>
+      <div class="table-wrap"><table id="amend-table"></table></div>
     </div>
   </section>
 

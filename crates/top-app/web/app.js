@@ -33,7 +33,7 @@ const statusBadge = (k) => {
   const [cls, label] = STATUS[k] ?? ['neutral', k];
   return `<span class="status st-${cls}"><span class="dot"></span>${esc(label)}</span>`;
 };
-const KIND = { master: 'Master pile list', survey: 'Field survey', lidar: 'LIDAR / design ground', flood: 'Flood values' };
+const KIND = { master: 'Master pile list', survey: 'Field survey', lidar: 'LIDAR / design ground', flood: 'Flood values', amend: 'Master list amendment' };
 // Site colour of a pile, as a CSS colour (the master list says e.g. "RED", "LIGHT BLUE").
 const siteColor = (c) => String(c || '').trim().toLowerCase().replace(/\s+/g, '');
 const swatch = (c) => (c ? `<span class="sw-dot" style="background:${esc(siteColor(c))}" title="${esc(c)}"></span>` : '');
@@ -548,8 +548,9 @@ function renderShareCard() {
 
 // ---------------------------------------------------------------- import
 
-function renderReport(rep, run) {
+function renderReport(rep, run, head) {
   const ok = rep.accepted;
+  const [pillCls, pillText] = head || (ok ? ['ok', '✓ Imported'] : ['bad', '✕ Not imported']);
   const lvl = { error: ['✕', 'lvl-error'], warning: ['!', 'lvl-warning'], info: ['i', 'lvl-info'] };
   const findings = (rep.findings || []).map((f) => {
     const [icon, cls] = lvl[f.level] || ['·', ''];
@@ -559,7 +560,7 @@ function renderReport(rep, run) {
   const cols = Object.entries(rep.columns || {}).map(([k, v]) => `${esc(k)} ← “${esc(v)}”`).join(' · ');
   return `<div class="report">
     <div class="report-head">
-      <span class="pill ${ok ? 'ok' : 'bad'}">${ok ? '✓ Imported' : '✕ Not imported'}</span>
+      <span class="pill ${pillCls}">${pillText}</span>
       <b>${esc(rep.file_name)}</b>
       <span class="muted">${esc(KIND[rep.kind] || rep.kind)}${rep.import_id ? ` · import #${rep.import_id}` : ''}${rep.survey_date ? ` · dated ${esc(rep.survey_date)} (${esc(rep.survey_date_source)})` : ''}</span>
     </div>
@@ -616,17 +617,103 @@ async function importFiles(kind, files) {
 function renderMasterLock() {
   const s = cache.summary?.summary;
   const el = $('#master-lock');
-  if (!s || !s.piles) { el.hidden = true; return; }
+  if (!s || !s.piles) { el.hidden = true; $('#amend-box').hidden = true; return; }
   el.hidden = false;
-  el.innerHTML = `<span aria-hidden="true">🔒</span><div><b>${int(s.piles)} piles loaded</b> in ${int(s.trackers)} trackers. The master list cannot be changed; a new file can only add piles that are not in it yet.</div>`;
+  el.innerHTML = `<span aria-hidden="true">🔒</span><div><b>${int(s.piles)} piles loaded</b> in ${int(s.trackers)} trackers. Their positions and trackers cannot be changed; a new file can only add piles that are not in it yet. Pile types and colours can be corrected with an amendment.</div>`;
+  $('#amend-box').hidden = false;
   $('#flood-count').textContent = s.piles_with_flood ? `${int(s.piles_with_flood)} piles have a value` : 'not loaded yet';
 }
 
 renderers.import = async () => {
   await loadSummary();
   renderMasterLock();
-  await renderHistory();
+  await Promise.all([renderHistory(), renderAmendments()]);
 };
+
+// ---------------------------------------------------------------- master list amendments
+
+/** What an amendment changes: one row per field and change, with its piles. */
+function renderChanges(a) {
+  if (!a.changes?.length) return '';
+  return `<div class="kv"><div><span>Piles changed</span><b>${int(a.piles_changed)}</b></div><div><span>Trackers</span><b>${int(a.trackers_changed)}</b></div><div><span>Re-optimised</span><b>${int(a.trackers_reoptimised)}</b></div></div>
+    <div class="table-wrap"><table class="changes"><thead><tr><th>Field</th><th>Change</th><th class="num">Piles</th><th>Which</th></tr></thead><tbody>${a.changes.map((c) => `<tr>
+      <td>${esc(c.label)}</td>
+      <td>${esc(c.from || '(empty)')} <span class="arrow">→</span> <b>${esc(c.to)}</b></td>
+      <td class="num">${int(c.piles)}</td>
+      <td><details><summary>${c.piles > c.examples.length ? `First ${c.examples.length}` : 'List'}</summary>${c.examples.map(esc).join(', ')}</details></td>
+    </tr>`).join('')}</tbody></table></div>`;
+}
+
+$('#amend-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  let body, pre;
+  try {
+    body = await file.arrayBuffer();
+    pre = await api('POST', `api/amend/preview?${new URLSearchParams({ name: file.name })}`, body, true);
+  } catch (err) { toast(`${file.name}: ${err.message}`, true); return; }
+  const head = pre.can_apply ? ['ok', 'Preview: nothing changed yet'] : ['bad', '✕ Cannot be applied'];
+  const html = `<h2>Amend the master list</h2>
+    ${renderReport(pre.report, null, head)}
+    ${renderChanges(pre)}
+    ${pre.can_apply ? `<p class="ink2" style="margin:12px 0 8px">Positions, trackers and blocks stay as they are. Every change is kept with its value before; the amendment can be voided later to bring those values back.</p>
+    <label class="field"><span>Reason (kept with the amendment)</span><textarea id="amend-reason" rows="2" style="width:100%"></textarea></label>` : ''}`;
+  openDialog(html, pre.can_apply ? [['Cancel', null], ['Apply the amendment', async () => {
+    const reason = $('#amend-reason').value.trim();
+    if (!reason) { toast('Give a reason.', true); return false; }
+    const q = new URLSearchParams({ name: file.name, reason, by: sync?.state.name || '' });
+    const res = await api('POST', `api/amend?${q}`, body, true);
+    if (!res.amendment.report.accepted) {
+      toast(`${file.name}: not applied, see the report.`, true);
+      $('#import-results').insertAdjacentHTML('afterbegin', renderReport(res.amendment.report, null, ['bad', '✕ Not applied']));
+      return true;
+    }
+    toast(`Master list amended: ${int(res.amendment.piles_changed)} piles. ${runText(res.run)}`);
+    await refresh();
+    return true;
+  }, 'primary']] : [['Close', null]]);
+});
+
+let amendList = [];
+async function renderAmendments() {
+  amendList = await api('GET', 'api/amendments');
+  const card = $('#amend-card');
+  card.hidden = !amendList.length;
+  if (!amendList.length) return;
+  const table = $('#amend-table');
+  table.innerHTML = `<thead><tr><th class="num">#</th><th>File</th><th>Applied</th><th>By</th><th>Reason</th><th class="num">Piles</th><th>Status</th><th></th></tr></thead>
+    <tbody>${amendList.map((r) => `<tr class="${r.voided_at ? 'void' : ''}">
+      <td class="num">${r.amend_id}</td><td>${esc(r.file_name)}</td><td class="muted">${esc(r.amended_at)}</td><td>${esc(r.by)}</td><td>${esc(r.reason)}</td>
+      <td class="num">${int(r.piles_changed)}</td>
+      <td class="keep">${r.voided_at ? `<span class="pill void" title="${esc(r.void_reason)}">Void · ${esc(r.voided_at.slice(0, 10))}</span>` : '<span class="pill ok">In use</span>'}</td>
+      <td class="keep nowrap"><button class="btn small" data-amend="${r.amend_id}">Changes</button>
+        ${r.voided_at ? '' : `<button class="btn small danger" data-amend-void="${r.amend_id}">Void…</button>`}</td>
+    </tr>`).join('')}</tbody>`;
+  $$('[data-amend]', table).forEach((b) => b.addEventListener('click', async () => {
+    const r = await api('GET', `api/amendments/${b.dataset.amend}`);
+    const d = r.detail;
+    openDialog(`<h2>Amendment #${r.amend_id}</h2>
+      <p class="ink2" style="margin:6px 0">${esc(r.file_name)} · ${esc(r.amended_at)}${r.by ? ` · ${esc(r.by)}` : ''}<br>Reason: ${esc(r.reason)}</p>
+      ${d ? renderChanges(d) : ''}
+      ${r.voided_at ? `<p style="margin-top:12px" class="ink2"><b>Voided</b> on ${esc(r.voided_at)}: ${esc(r.void_reason)}</p>` : ''}`, [['Close', null]]);
+  }));
+  $$('[data-amend-void]', table).forEach((b) => b.addEventListener('click', () => {
+    const id = b.dataset.amendVoid;
+    const row = amendList.find((r) => String(r.amend_id) === id);
+    openDialog(`<h2>Void amendment #${id}?</h2>
+      <p class="ink2" style="margin:8px 0 12px">${esc(row.file_name)}: its ${int(row.piles_changed)} piles get back the values they had before it (or what a later amendment gives them), and affected trackers are re-optimised. The amendment stays in the history and voiding cannot be undone, but the file can be applied again.</p>
+      <label class="field"><span>Reason (kept in the history)</span><textarea id="amend-void-reason" rows="2" style="width:100%"></textarea></label>`,
+    [['Cancel', null], ['Void amendment', async () => {
+      const reason = $('#amend-void-reason').value.trim();
+      if (!reason) { toast('Give a reason.', true); return false; }
+      const res = await api('POST', `api/amendments/${id}/void`, { reason });
+      toast(`Amendment #${id} voided. ${runText(res.run)}`);
+      await refresh();
+      return true;
+    }, 'danger']]);
+  }));
+}
 
 // ---------------------------------------------------------------- results
 

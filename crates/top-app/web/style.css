@@ -265,6 +265,13 @@ label.check { display: inline-flex; align-items: center; gap: 6px; color: var(--
 .row-fields { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-top: 12px; }
 .lock { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 6px; background: var(--surface-2); color: var(--ink-2); margin-bottom: 12px; }
 .lock b { color: var(--ink); }
+.amend-box { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; font-size: 12px; }
+.changes { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+.changes th, .changes td { text-align: left; padding: 5px 8px; border-top: 1px solid var(--grid); vertical-align: top; }
+.changes th { color: var(--muted); font-weight: 500; font-size: 12px; }
+.changes td.num, .changes th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.changes .arrow { color: var(--muted); }
+.changes details summary { cursor: pointer; color: var(--muted); }
 
 .report { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; background: var(--surface); }
 .report + .report { margin-top: 12px; }

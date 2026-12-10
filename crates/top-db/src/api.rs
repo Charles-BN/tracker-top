@@ -272,6 +272,48 @@ fn route(store: &mut Store, host: &Host, req: &Request) -> Routed {
                 .map_err(bad)?;
             ok(json!({ "run": run }))
         }
+        // Amendments of the master list (amend.rs): preview, apply, list, void.
+        ("POST", "amend/preview") => {
+            let name = query_param(req.query, "name").unwrap_or_else(|| "file".into());
+            ok(json!(store.amend_preview(&name, req.body).map_err(bad)?))
+        }
+        ("POST", "amend") => {
+            let name = query_param(req.query, "name").unwrap_or_else(|| "file".into());
+            let reason = query_param(req.query, "reason").unwrap_or_default();
+            let by = query_param(req.query, "by").unwrap_or_default();
+            let out = store.amend_apply(&name, req.body, &reason, &by).map_err(bad)?;
+            let run = if out.report.accepted {
+                Some(
+                    store
+                        .optimize(false, &format!("master list amended (#{})", out.report.import_id.unwrap_or(0)), threads)
+                        .map_err(bad)?,
+                )
+            } else {
+                None
+            };
+            ok(json!({ "amendment": out, "run": run }))
+        }
+        ("GET", "amendments") => ok(json!(store.amendments().map_err(bad)?)),
+        ("GET", p) if p.starts_with("amendments/") => {
+            let id: i64 = p["amendments/".len()..]
+                .parse()
+                .map_err(|_| (404, "not found".to_string()))?;
+            match store.amendment_detail(id).map_err(bad)? {
+                Some(row) => ok(json!(row)),
+                None => Err((404, format!("amendment #{id} does not exist"))),
+            }
+        }
+        ("POST", p) if p.starts_with("amendments/") && p.ends_with("/void") => {
+            let id: i64 = p["amendments/".len()..p.len() - "/void".len()]
+                .parse()
+                .map_err(|_| (404, "not found".to_string()))?;
+            let body: VoidBody = json_body(req.body)?;
+            store.void_amendment(id, &body.reason).map_err(bad)?;
+            let run = store
+                .optimize(false, &format!("amendment #{id} voided"), threads)
+                .map_err(bad)?;
+            ok(json!({ "run": run }))
+        }
         ("POST", "import") => {
             let kind_s = query_param(req.query, "kind").unwrap_or_default();
             let kind = Kind::parse(&kind_s)

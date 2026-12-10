@@ -19,6 +19,13 @@
 --              a pile's state is its latest row of each kind. Append-only.
 -- block_issues  "issued to installers" ticks and unticks, one row per change;
 --              a block's state is its latest row. Append-only.
+-- amendments   corrections of the master list (see amend.rs): pile type,
+--              colour, tracker type, description or part number of existing
+--              piles. One row per amendment file, voidable once; the core
+--              rows above are never changed, the amendments are applied on
+--              top of them when piles are read.
+-- pile_amendments one row per pile and field an amendment changes, with the
+--              value before and after. Append-only.
 --
 -- meta 'revision' changes, through the triggers at the end, whenever anything
 -- another computer should receive changes. Copies of the database on several
@@ -254,6 +261,47 @@ BEGIN SELECT RAISE(ABORT, 'the issued-to-installers log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS block_issues_no_delete BEFORE DELETE ON block_issues
 BEGIN SELECT RAISE(ABORT, 'the issued-to-installers log is append-only'); END;
 
+CREATE TABLE IF NOT EXISTS amendments (
+    amend_id    INTEGER PRIMARY KEY,
+    uid         TEXT NOT NULL UNIQUE,
+    file_name   TEXT NOT NULL,
+    sha256      TEXT NOT NULL,
+    amended_at  TEXT NOT NULL,
+    by          TEXT NOT NULL,
+    reason      TEXT NOT NULL,
+    report      TEXT NOT NULL,
+    voided_at   TEXT,
+    void_reason TEXT
+);
+CREATE TRIGGER IF NOT EXISTS amendments_no_delete BEFORE DELETE ON amendments
+BEGIN SELECT RAISE(ABORT, 'amendments are permanent; void them instead'); END;
+CREATE TRIGGER IF NOT EXISTS amendments_void_only BEFORE UPDATE ON amendments
+WHEN OLD.voided_at IS NOT NULL
+  OR NEW.voided_at IS NULL
+  OR NEW.amend_id IS NOT OLD.amend_id
+  OR NEW.uid IS NOT OLD.uid
+  OR NEW.file_name IS NOT OLD.file_name
+  OR NEW.sha256 IS NOT OLD.sha256
+  OR NEW.amended_at IS NOT OLD.amended_at
+  OR NEW.by IS NOT OLD.by
+  OR NEW.reason IS NOT OLD.reason
+  OR NEW.report IS NOT OLD.report
+BEGIN SELECT RAISE(ABORT, 'an amendment can only be voided, once'); END;
+
+CREATE TABLE IF NOT EXISTS pile_amendments (
+    amend_uid TEXT NOT NULL REFERENCES amendments (uid),
+    pile_id   TEXT NOT NULL REFERENCES piles (pile_id),
+    field     TEXT NOT NULL CHECK (field IN ('pile_type', 'color', 'tracker_type', 'description', 'part_number')),
+    old_value TEXT NOT NULL,
+    new_value TEXT NOT NULL,
+    PRIMARY KEY (amend_uid, pile_id, field)
+);
+CREATE INDEX IF NOT EXISTS pile_amendments_pile ON pile_amendments (pile_id);
+CREATE TRIGGER IF NOT EXISTS pile_amendments_no_update BEFORE UPDATE ON pile_amendments
+BEGIN SELECT RAISE(ABORT, 'amendments are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS pile_amendments_no_delete BEFORE DELETE ON pile_amendments
+BEGIN SELECT RAISE(ABORT, 'amendments are append-only'); END;
+
 -- A new revision for every change worth sharing. Settings of this computer
 -- only (watch folder, sync state) do not count. (A plain UPDATE: SQLite applies
 -- the conflict rule of the statement that fires a trigger to the trigger's own
@@ -269,6 +317,10 @@ BEGIN UPDATE meta SET value = lower(hex(randomblob(8))) WHERE key = 'revision'; 
 CREATE TRIGGER IF NOT EXISTS revision_pile_status AFTER INSERT ON pile_status
 BEGIN UPDATE meta SET value = lower(hex(randomblob(8))) WHERE key = 'revision'; END;
 CREATE TRIGGER IF NOT EXISTS revision_block_issue AFTER INSERT ON block_issues
+BEGIN UPDATE meta SET value = lower(hex(randomblob(8))) WHERE key = 'revision'; END;
+CREATE TRIGGER IF NOT EXISTS revision_amendment AFTER INSERT ON amendments
+BEGIN UPDATE meta SET value = lower(hex(randomblob(8))) WHERE key = 'revision'; END;
+CREATE TRIGGER IF NOT EXISTS revision_amendment_void AFTER UPDATE ON amendments
 BEGIN UPDATE meta SET value = lower(hex(randomblob(8))) WHERE key = 'revision'; END;
 CREATE TRIGGER IF NOT EXISTS revision_settings_insert AFTER INSERT ON meta
 WHEN NEW.key IN ('settings', 'export_profiles')

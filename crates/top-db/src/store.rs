@@ -51,15 +51,19 @@ const SCHEMA_VERSION: &str = "4";
 /// different depths, design heights per row): older programs, which would put
 /// every pile top on the tube, refuse it. Everything else is as in version 4.
 const SCHEMA_TUBE: &str = "5";
+/// Marked on a database once the master list has been amended (amend.rs):
+/// older programs, which would use the original pile types, refuse it.
+/// Everything else is as in version 5.
+pub(crate) const SCHEMA_AMEND: &str = "6";
 
-fn db(e: rusqlite::Error) -> String {
+pub(crate) fn db(e: rusqlite::Error) -> String {
     match e {
         rusqlite::Error::SqliteFailure(_, Some(msg)) => msg,
         other => format!("database error: {other}"),
     }
 }
 
-fn now() -> String {
+pub(crate) fn now() -> String {
     chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string()
 }
 
@@ -321,20 +325,23 @@ struct Elev {
     offset_m: Option<f64>,
 }
 
-struct MasterPile {
-    pile_id: String,
-    tracker: String,
-    block: String,
-    section: String,
-    easting: f64,
-    northing: f64,
-    pile_type: String,
-    color: String,
-    tracker_type: String,
+pub(crate) struct MasterPile {
+    pub(crate) pile_id: String,
+    pub(crate) tracker: String,
+    pub(crate) block: String,
+    pub(crate) section: String,
+    pub(crate) easting: f64,
+    pub(crate) northing: f64,
+    pub(crate) pile_type: String,
+    pub(crate) color: String,
+    pub(crate) tracker_type: String,
     /// From `pile_design` (see the schema): design height of the line, description, part number.
-    nominal: Option<f64>,
-    description: String,
-    part_number: String,
+    pub(crate) nominal: Option<f64>,
+    pub(crate) description: String,
+    pub(crate) part_number: String,
+    /// An amendment in use changed its pile type or description (amend.rs),
+    /// which the optimiser uses: part of the tracker's input signature.
+    pub(crate) amended: bool,
 }
 
 /// Lookup of master piles by ID and by position.
@@ -434,7 +441,7 @@ fn tracker_from_id(id: &str) -> Option<String> {
     (!t.is_empty()).then(|| t.to_string())
 }
 
-fn line_no(table: &Table, idx: usize) -> usize {
+pub(crate) fn line_no(table: &Table, idx: usize) -> usize {
     if table.had_header { idx + 2 } else { idx + 1 }
 }
 
@@ -522,7 +529,7 @@ impl Store {
             )
             .ok();
         match existing.as_deref() {
-            None | Some(SCHEMA_VERSION) | Some(SCHEMA_TUBE) | Some("2") | Some("3") => {}
+            None | Some(SCHEMA_VERSION) | Some(SCHEMA_TUBE) | Some(SCHEMA_AMEND) | Some("2") | Some("3") => {}
             Some("1") => {
                 return Err("this database was made by a preview version of tracker-top (schema 1) \
                      and cannot be opened: start a new database and import the master pile list again"
@@ -572,7 +579,7 @@ impl Store {
             path,
             snapshot_revision: None,
         };
-        if !matches!(existing.as_deref(), Some(SCHEMA_VERSION) | Some(SCHEMA_TUBE)) {
+        if !matches!(existing.as_deref(), Some(SCHEMA_VERSION) | Some(SCHEMA_TUBE) | Some(SCHEMA_AMEND)) {
             store.set_meta("schema_version", SCHEMA_VERSION)?;
         }
         if store.meta("revision")?.is_none() {
@@ -652,7 +659,7 @@ impl Store {
                 })
                 .map_err(db)?
                 > 0;
-        if tube && self.meta("schema_version")?.as_deref() != Some(SCHEMA_TUBE) {
+        if tube && self.meta("schema_version")?.as_deref() == Some(SCHEMA_VERSION) {
             self.set_meta("schema_version", SCHEMA_TUBE)?;
         }
         Ok(())
@@ -685,7 +692,8 @@ impl Store {
             .map_err(db)
     }
 
-    fn master_piles(&self) -> Result<Vec<MasterPile>> {
+    /// Every pile of the master list, with the amendments in use applied.
+    pub(crate) fn master_piles(&self) -> Result<Vec<MasterPile>> {
         let mut st = self
             .conn
             .prepare(
@@ -709,11 +717,16 @@ impl Store {
                 nominal: r.get(9)?,
                 description: r.get(10)?,
                 part_number: r.get(11)?,
+                amended: false,
             })
         })
         .map_err(db)?
-        .collect::<rusqlite::Result<_>>()
+        .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(db)
+        .and_then(|mut piles| {
+            self.apply_amendments(&mut piles)?;
+            Ok(piles)
+        })
     }
 
     /// Latest non-voided elevation per pile: field survey first, then LIDAR;
@@ -1032,6 +1045,7 @@ impl Store {
                         .filter(|v| v.is_finite() && (0.1..=10.0).contains(v)),
                     description: table.cell(row, c_desc).to_string(),
                     part_number: table.cell(row, c_part).to_string(),
+                    amended: false,
                 },
                 z,
                 flood,
@@ -2110,6 +2124,14 @@ impl Store {
             if let Some(v) = p.nominal {
                 h.update([3]);
                 h.update(v.to_bits().to_le_bytes());
+            }
+            // Only amended piles: the signatures of the others stay as they were.
+            if p.amended {
+                h.update([4]);
+                h.update(p.pile_type.as_bytes());
+                h.update([0]);
+                h.update(p.description.as_bytes());
+                h.update([0]);
             }
             match floods.get(&p.pile_id) {
                 Some((v, id)) => {
