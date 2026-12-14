@@ -152,7 +152,7 @@ export class Map2D {
     this.ctx = this.canvas.getContext('2d');
     this.mode = 'coverage';
     this.field = 'rev';
-    this.opts = { lines: true, labels: true, outlines: true };
+    this.opts = { lines: true, labels: true, outlines: true, typeColors: false };
     this.outlines = [];
     this.rawOutlines = [];
     this.hidden = new Set();
@@ -246,7 +246,9 @@ export class Map2D {
   }
 
   setOptions(o) {
+    const recolour = 'typeColors' in o && o.typeColors !== this.opts.typeColors;
     Object.assign(this.opts, o);
+    if (recolour && this.mode === 'site') { this.hidden.clear(); this.classify(); }
     this.draw();
   }
 
@@ -379,8 +381,13 @@ export class Map2D {
         { label: 'Dispatched, not installed yet', color: pal.s1 },
       ];
       for (let i = 0; i < n; i++) cls[i] = p.inst[i] ? 0 : p.disp[i] ? 1 : -1;
-      const surface = cssColor(css('--surface')) || (dark ? '#1a1a19' : '#fcfcfb');
-      classes.push(...colourClasses(p, n, cls, pal.dim, 2, [surface, dark ? 0.45 : 0.55], 'Not dispatched: '));
+      if (this.opts.typeColors) {
+        const surface = cssColor(css('--surface')) || (dark ? '#1a1a19' : '#fcfcfb');
+        classes.push(...colourClasses(p, n, cls, pal.dim, 2, [surface, dark ? 0.45 : 0.55], 'Not dispatched: '));
+      } else {
+        classes.push({ label: 'Not dispatched', color: pal.dim });
+        for (let i = 0; i < n; i++) if (cls[i] === -1) cls[i] = 2;
+      }
     } else if (this.mode === 'installers') {
       const inst = new Map((this.summary.installers || []).map((b) => [b.block, b]));
       classes = [
