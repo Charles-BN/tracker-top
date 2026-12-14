@@ -1097,7 +1097,19 @@ renderers.map = async () => {
     map = new Map2D($('#m2-main'), $('#m2-legend'), (i) => showPileInfo(i, '#m2-info'));
     $('#m2-field').innerHTML = Object.entries(VALUE_FIELDS).map(([k, f]) => `<option value="${k}">${esc(f.label)}</option>`).join('');
     $('#m2-field').addEventListener('change', (e) => map.setField(e.target.value));
-    $('#m2-mode').addEventListener('change', (e) => { $('#m2-field-wrap').hidden = e.target.value !== 'value'; map.setMode(e.target.value); });
+    $('#m2-mode').addEventListener('change', (e) => {
+      $('#m2-field-wrap').hidden = e.target.value !== 'value';
+      $('#m2-typecol-wrap').hidden = e.target.value !== 'site';
+      map.setMode(e.target.value);
+    });
+    let typeCol = false;
+    try { typeCol = localStorage.getItem('tracker-top-map-typecol') === '1'; } catch { /* not kept */ }
+    $('#m2-typecol').checked = typeCol;
+    map.setOptions({ typeColors: typeCol });
+    $('#m2-typecol').addEventListener('change', (e) => {
+      try { localStorage.setItem('tracker-top-map-typecol', e.target.checked ? '1' : '0'); } catch { /* not kept */ }
+      map.setOptions({ typeColors: e.target.checked });
+    });
     map.onSelect = (idx) => bulkBar($('#m2-bulk'), idx, `${int(idx.length)} pile${idx.length === 1 ? '' : 's'} selected`, () => map.clearPicked());
     $('#m2-block').addEventListener('change', (e) => map.setBlock(e.target.value));
     $('#m2-lines').addEventListener('change', (e) => map.setOptions({ lines: e.target.checked }));
