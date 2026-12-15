@@ -270,6 +270,9 @@ pub struct BlockSummary {
     pub block: String,
     pub piles: usize,
     pub surveyed: usize,
+    /// Piles ticked as dispatched to the field, and as installed.
+    pub dispatched: usize,
+    pub installed: usize,
     pub trackers: usize,
     pub counts: BTreeMap<String, usize>,
     /// Mean reveal of the block's piles that have a result (m).
@@ -2691,6 +2694,8 @@ impl Store {
                     block: t.block.clone(),
                     piles: 0,
                     surveyed: 0,
+                    dispatched: 0,
+                    installed: 0,
                     trackers: 0,
                     counts: BTreeMap::new(),
                     reveal_mean: None,
@@ -2717,6 +2722,10 @@ impl Store {
         for p in &state.piles {
             if let Some(r) = &p.result {
                 block_reveals.entry(&p.block).or_default().push(r.reveal);
+            }
+            if let Some(b) = blocks.get_mut(&p.block) {
+                b.dispatched += usize::from(p.dispatched.is_some());
+                b.installed += usize::from(p.installed.is_some());
             }
         }
         let mut blocks: Vec<BlockSummary> = blocks.into_values().collect();

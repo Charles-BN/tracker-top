@@ -344,11 +344,16 @@ renderers.overview = async () => {
   renderShareSummary();
 };
 
+/** A block's progress: bar, percentage, and how many piles of how many. */
+const progressCell = (n, of, kind) => `<div class="bar-pair" title="${int(n)} of ${int(of)} piles"><div class="mini-bar ${kind}"><span style="width:${pct(n, of)}%"></span></div><span class="num">${pct(n, of)}%</span></div>`;
+
 const BLOCK_COLS = [
   { key: 'block', label: 'Block', fixed: true, cell: (b) => `<b>${esc(b.block || '(none)')}</b>` },
   { key: 'trackers', label: 'Trackers', cls: 'num', cell: (b) => int(b.trackers) },
-  { key: 'piles', label: 'Piles', cls: 'num', hidden: true, cell: (b) => int(b.piles) },
-  { key: 'surveyed', label: 'Surveyed', cls: 'bar-cell', cell: (b) => `<div class="bar-pair"><div class="mini-bar"><span style="width:${pct(b.surveyed, b.piles)}%"></span></div><span class="num">${pct(b.surveyed, b.piles)}%</span></div>` },
+  { key: 'piles', label: 'Piles', cls: 'num', cell: (b) => int(b.piles) },
+  { key: 'surveyed', label: 'Surveyed', cls: 'bar-cell', tip: 'Piles with a field survey', cell: (b) => progressCell(b.surveyed, b.piles, 'survey') },
+  { key: 'dispatched', label: 'Dispatched', cls: 'bar-cell', tip: 'Piles ticked as dispatched to the field (Production tab)', cell: (b) => progressCell(b.dispatched, b.piles, 'dispatch') },
+  { key: 'installed', label: 'Installed', cls: 'bar-cell', tip: 'Piles ticked as installed (Production tab)', cell: (b) => progressCell(b.installed, b.piles, 'install') },
   { key: 'status', label: 'Status', cls: 'bar-cell', cell: (b) => stackBar(b.counts, b.trackers, true) },
   { key: 'Compliant', label: 'Compliant', cls: 'num', cell: (b) => int(b.counts.Compliant || 0) },
   { key: 'Graded', label: 'Graded', cls: 'num', cell: (b) => int(b.counts.Graded || 0) },

@@ -202,6 +202,10 @@ tr.void td.keep { text-decoration: none; }
 .bar-cell { min-width: 140px; }
 .mini-bar { height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
 .mini-bar > span { display: block; height: 100%; background: var(--s1); border-radius: 0 4px 4px 0; }
+/* Block progress, in the map's colours: surveyed red, dispatched blue, installed green. */
+.mini-bar.survey > span { background: var(--critical); }
+.mini-bar.dispatch > span { background: var(--s1); }
+.mini-bar.install > span { background: var(--good); }
 
 /* Filters */
 .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }

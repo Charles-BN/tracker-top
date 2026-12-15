@@ -374,7 +374,9 @@ dispatched / dispatched / installed).
 
 Every tick is recorded with its date and the computer's name (never deleted: unticking is a new
 record) and shared with the other computers like the imports. Results can show *Dispatched* /
-*Installed* columns (Columns button), the Map has a *Survey, dispatch & installation* colour, and the
+*Installed* columns (Columns button), the Map has a *Survey, dispatch & installation* colour, the
+Overview's *Progress by block* gives each block's number of piles and its surveyed (red),
+dispatched (blue) and installed (green) share (hover a bar for the pile counts), and the
 exports *Dispatched*, *Dispatched On*, *Installed*, *Installed On* columns.
 
 **Survey and LIDAR positions**: the exports (*Excel custom*) can include *Survey Easting /
