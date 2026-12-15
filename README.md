@@ -374,7 +374,7 @@ dispatched / dispatched / installed).
 
 Every tick is recorded with its date and the computer's name (never deleted: unticking is a new
 record) and shared with the other computers like the imports. Results can show *Dispatched* /
-*Installed* columns (Columns button), the Map has a *Dispatch & installation* colour, and the
+*Installed* columns (Columns button), the Map has a *Survey, dispatch & installation* colour, and the
 exports *Dispatched*, *Dispatched On*, *Installed*, *Installed On* columns.
 
 **Survey and LIDAR positions**: the exports (*Excel custom*) can include *Survey Easting /
@@ -509,9 +509,10 @@ The **Map** tab draws every pile in plan (design positions, north up), coloured 
   than LIDAR, red: higher);
 - **Installers' file** by block: sent, complete but not sent yet, not complete;
 - **Pile colours** from the master list (one colour per pile type, e.g. RED · SAP-7).
-- **Dispatch & installation**: installed (green), dispatched but not installed yet (blue), not
-  dispatched yet (grey). Tick *Piles not dispatched in their type's colour* to show those in their
-  pile type's colour instead, washed out so the blue and green stand out (remembered in this browser);
+- **Survey, dispatch & installation**: the furthest stage each pile has reached: installed (green),
+  dispatched but not installed yet (blue), surveyed but not dispatched yet (red), nothing yet
+  (grey). Tick *Piles not surveyed in their type's colour* to show those in their pile type's
+  colour instead, washed out so the other colours stand out (remembered in this browser);
 - **Off neighbouring rows**, by pile or by tracker (its worst pile): distance of the top from the
   line through the neighbouring rows, in bands (within 2 cm, 2–5, 5–10, over 10 cm); hovering a
   pile says how far above or below (see *Neighbouring rows*).
