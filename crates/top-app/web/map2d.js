@@ -35,7 +35,7 @@ export const MODES = {
   colors: 'Pile colours',
   rows: 'Off neighbouring rows (pile)',
   rowsTracker: 'Off neighbouring rows (tracker)',
-  site: 'Dispatch & installation',
+  site: 'Survey, dispatch & installation',
   steep: 'Tube slope (steep trackers)',
   flood: 'Flood (pile)',
   floodTracker: 'Flood (tracker)',
@@ -373,20 +373,20 @@ export class Map2D {
       const fmt = (v) => (f.signed && v > 0 ? '+' : '') + v.toFixed(d).replace(/^-/, '−');
       legend = { stops, lo: fmt(lo), hi: fmt(hi), title: `${f.label}${sorted.length ? `: ${sorted.length.toLocaleString()} piles, ${f.signed ? 'blue below 0, red above' : 'lowest to highest'} (the extreme 2 % at the ends)` : ': no value yet'}` };
     } else if (this.mode === 'site') {
-      // Installed and dispatched in full colour; the piles not dispatched yet
-      // in their pile type's colour, washed out towards the background so
-      // the blue and green stand out.
+      // The furthest stage each pile has reached: installed, dispatched,
+      // surveyed, or none yet (grey, or its pile type's colour washed out).
       classes = [
         { label: 'Installed', color: pal.good },
         { label: 'Dispatched, not installed yet', color: pal.s1 },
+        { label: 'Surveyed, not dispatched yet', color: STATUS.NonCompliant[0] },
       ];
-      for (let i = 0; i < n; i++) cls[i] = p.inst[i] ? 0 : p.disp[i] ? 1 : -1;
+      for (let i = 0; i < n; i++) cls[i] = p.inst[i] ? 0 : p.disp[i] ? 1 : p.zs[i] != null ? 2 : -1;
       if (this.opts.typeColors) {
         const surface = cssColor(css('--surface')) || (dark ? '#1a1a19' : '#fcfcfb');
-        classes.push(...colourClasses(p, n, cls, pal.dim, 2, [surface, dark ? 0.45 : 0.55], 'Not dispatched: '));
+        classes.push(...colourClasses(p, n, cls, pal.dim, 3, [surface, dark ? 0.45 : 0.55], 'Not surveyed: '));
       } else {
-        classes.push({ label: 'Not dispatched', color: pal.dim });
-        for (let i = 0; i < n; i++) if (cls[i] === -1) cls[i] = 2;
+        classes.push({ label: 'Not surveyed yet', color: pal.dim });
+        for (let i = 0; i < n; i++) if (cls[i] === -1) cls[i] = 3;
       }
     } else if (this.mode === 'installers') {
       const inst = new Map((this.summary.installers || []).map((b) => [b.block, b]));
@@ -850,7 +850,7 @@ export class Map2D {
         const v = f.get(p, t, i);
         return v == null || !Number.isFinite(v) ? `${f.label}: no value` : `${f.label}: ${Math.abs(v) >= 100 ? v.toFixed(2) : v.toFixed(3)}`;
       })(),
-      site: p.inst[i] ? `installed ${String(p.inst[i]).slice(0, 10)}` : p.disp[i] ? `dispatched ${String(p.disp[i]).slice(0, 10)}` : 'not dispatched',
+      site: p.inst[i] ? `installed ${String(p.inst[i]).slice(0, 10)}` : p.disp[i] ? `dispatched ${String(p.disp[i]).slice(0, 10)}` : p.zs[i] != null ? `surveyed${p.zdate[i] ? ` ${String(p.zdate[i]).slice(0, 10)}` : ''}` : 'not surveyed yet',
       rowsTracker: t.max_row_dev == null ? c.label : `tracker's worst ${Math.round(Math.abs(t.max_row_dev) * 100)} cm${p.rdev[i] == null ? '' : ` · this pile ${rowText(p.rdev[i])}`}`,
     }[this.mode];
     this.tip.innerHTML = `<b>${esc(p.id[i])}</b><div class="row"><span>Tracker</span><span>${esc(t.tracker)}</span></div><div class="row"><span>Block</span><span>${esc(p.block[i] || '–')}</span></div><div class="row"><span><span class="sw-dot" style="display:inline-block;background:${c.color}"></span></span><span>${esc(detail)}</span></div>`;
