@@ -24,6 +24,8 @@ const STATUS = {
   NotRun: ['#c3c2b7', 'Not optimised yet'],
 };
 const BUCKETS = 21; // steps of the continuous colour ramps
+/** Exported images: this many image pixels per screen pixel of the map. */
+const IMAGE_SCALE = 4;
 
 export const MODES = {
   coverage: 'Survey coverage',
@@ -860,30 +862,77 @@ export class Map2D {
     this.tip.style.top = `${Math.max(8, Math.min(this.h - th - 8, sy + 14))}px`;
   }
 
-  /** The map as a PNG file (Blob), with its title and legend drawn in. */
+  /**
+   * The map as a PNG file (Blob), with its title and legend drawn in. The
+   * view on screen is drawn again on its own canvas at `IMAGE_SCALE` times
+   * its size (within what browsers can hold), so the file stays sharp when
+   * zoomed into or printed, whatever the screen's own resolution.
+   */
   async image() {
+    const MAX_SIDE = 16000, MAX_PIXELS = 64e6;
+    const k = Math.max(1, Math.min(IMAGE_SCALE, MAX_SIDE / this.w, MAX_SIDE / this.h, Math.sqrt(MAX_PIXELS / (this.w * this.h))));
     const out = document.createElement('canvas');
-    out.width = this.canvas.width;
-    out.height = this.canvas.height;
+    out.width = Math.round(this.w * k);
+    out.height = Math.round(this.h * k);
     const g = out.getContext('2d');
-    g.drawImage(this.canvas, 0, 0);
-    g.scale(this.dpr, this.dpr);
-    const rows = this.classes.filter((c, k) => !c.ramp && c.count && !this.hidden.has(k));
-    const h = 28 + 18 * rows.length;
+    // Draw the map itself into it, at that scale.
+    if (this.frame) { cancelAnimationFrame(this.frame); this.frame = 0; }
+    const screen = { ctx: this.ctx, dpr: this.dpr };
+    this.ctx = g;
+    this.dpr = k;
+    try { this.paint(); } finally { Object.assign(this, screen); }
+    this.draw();
+
+    // Title and legend, in a box sized to its text.
+    g.setTransform(k, 0, 0, k, 0, 0);
+    const ink = css('--ink') || '#000';
+    const muted = css('--muted') || '#666';
+    const title = `${this.modeName()}${this.focusBlock ? ` · block ${this.focusBlock}` : ''} · ${new Date().toISOString().slice(0, 10)}`;
+    const rows = this.classes.filter((c, n) => !c.ramp && c.count && !this.hidden.has(n));
+    const ramp = this.rampLegend;
+    g.textBaseline = 'middle';
+    g.font = '600 13px system-ui, sans-serif';
+    let width = g.measureText(title).width;
+    g.font = '12px system-ui, sans-serif';
+    const labels = rows.map((c) => `${c.label}: ${c.count.toLocaleString()}`);
+    for (const t of labels) width = Math.max(width, 16 + g.measureText(t).width);
+    if (ramp) width = Math.max(width, 220, g.measureText(ramp.title || '').width);
+    const boxW = Math.ceil(width) + 16;
+    const boxH = 28 + 18 * rows.length + (ramp ? 50 : 0);
     g.fillStyle = css('--surface') || '#fff';
     g.globalAlpha = 0.92;
-    g.fillRect(8, 8, 300, h);
+    g.fillRect(8, 8, boxW, boxH);
     g.globalAlpha = 1;
-    g.fillStyle = css('--ink') || '#000';
+    g.fillStyle = ink;
     g.font = '600 13px system-ui, sans-serif';
-    g.textBaseline = 'middle';
-    g.fillText(`${this.modeName()}${this.focusBlock ? ` · block ${this.focusBlock}` : ''} · ${new Date().toISOString().slice(0, 10)}`, 16, 22);
+    g.fillText(title, 16, 22);
     g.font = '12px system-ui, sans-serif';
-    rows.forEach((c, k) => {
+    let y = 36;
+    if (ramp) {
+      // The colour scale of a continuous colouring, with its ends.
+      const grad = g.createLinearGradient(16, 0, 16 + 220, 0);
+      ramp.stops.forEach((c, n) => grad.addColorStop(n / (ramp.stops.length - 1), c));
+      g.fillStyle = grad;
+      g.fillRect(16, y, 220, 10);
+      g.fillStyle = ink;
+      g.textAlign = 'left';
+      g.fillText(String(ramp.lo), 16, y + 20);
+      g.textAlign = 'right';
+      g.fillText(String(ramp.hi), 236, y + 20);
+      g.textAlign = 'left';
+      if (ramp.title) {
+        g.fillStyle = muted;
+        g.font = '11px system-ui, sans-serif';
+        g.fillText(ramp.title, 16, y + 36);
+        g.font = '12px system-ui, sans-serif';
+      }
+      y += 50;
+    }
+    rows.forEach((c, n) => {
       g.fillStyle = c.color;
-      g.fillRect(16, 36 + 18 * k, 10, 10);
-      g.fillStyle = css('--ink') || '#000';
-      g.fillText(`${c.label}: ${c.count.toLocaleString()}`, 32, 41 + 18 * k);
+      g.fillRect(16, y + 18 * n, 10, 10);
+      g.fillStyle = ink;
+      g.fillText(labels[n], 32, y + 5 + 18 * n);
     });
     return new Promise((resolve) => out.toBlob(resolve, 'image/png'));
   }

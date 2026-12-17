@@ -542,7 +542,7 @@ block. (*Block outlines* turns them off.) The legend gives counts and percentage
 or show it. Drag to move, scroll or
 pinch to zoom, choose a block to zoom on it (the others fade), or type a tracker or pile ID. Click
 a pile for its details (both ground values, top, reveal, set-out), with links to the Results and
-the 3D view. *Save as image* downloads the map with its legend as a PNG.
+the 3D view. *Save as image* downloads the map as on screen, with its legend (and colour scale), as a PNG drawn at 4 times the screen size (about 4,400 × 3,400 pixels for a full-width map), sharp enough to zoom into or print.
 
 ### 3D view
 
