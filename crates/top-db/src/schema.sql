@@ -15,8 +15,9 @@
 -- pile_design  design data the master list gives per pile: the design height of
 --              the line above the ground (an ATI layout's row TTH), description,
 --              part number. Written with the piles and, like them, never changed.
--- pile_status  dispatch and installation ticks of piles, one row per change;
---              a pile's state is its latest row of each kind. Append-only.
+-- pile_status  dispatch and installation ticks of piles, one row per change,
+--              with the day it happened on site (on_date); a pile's state is
+--              its latest row of each kind. Append-only.
 -- block_issues  "issued to installers" ticks and unticks, one row per change;
 --              a block's state is its latest row. Append-only.
 -- amendments   corrections of the master list (see amend.rs): pile type,
@@ -238,7 +239,9 @@ CREATE TABLE IF NOT EXISTS pile_status (
     kind     TEXT NOT NULL CHECK (kind IN ('dispatched', 'installed')),
     value    INTEGER NOT NULL,
     at       TEXT NOT NULL,
-    by       TEXT NOT NULL
+    by       TEXT NOT NULL,
+    -- Day it happened on site (YYYY-MM-DD), as entered; NULL: the day of `at`.
+    on_date  TEXT
 );
 CREATE INDEX IF NOT EXISTS pile_status_pile ON pile_status (pile_id, kind, at);
 CREATE TRIGGER IF NOT EXISTS pile_status_no_update BEFORE UPDATE ON pile_status

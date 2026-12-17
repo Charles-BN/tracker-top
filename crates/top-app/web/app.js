@@ -911,8 +911,8 @@ function pileCols(t) {
     { key: 'desc', label: 'Description', hidden: true, when: p.desc[t.first_pile] !== '', cell: (i) => esc(p.desc[i]) },
     { key: 'part', label: 'Part number', hidden: true, when: p.part[t.first_pile] !== '', cell: (i) => esc(p.part[i]) },
     { key: 'en', label: 'Easting / Northing', group: 'Position', cls: 'num', hidden: true, cell: (i) => `${fmt(p.e[i], 3)} / ${fmt(p.n[i], 3)}` },
-    { key: 'zs', label: 'Survey Z', group: 'Ground', cls: 'num', tip: 'Latest field survey (hover for its date). Bold: the ground in use.', td: (i) => used(i, 'survey'), cell: (i) => `${p.zs[i] == null ? '–' : `<span title="Survey of ${esc(p.zdate[i] ?? '')}">${fmt(p.zs[i])}</span>`}${p.offset[i] != null && p.offset[i] > settings.offset_warn_m ? ` <span class="stale" title="Surveyed position is ${fmt(p.offset[i], 2)} m from design">⚠</span>` : ''}` },
-    { key: 'zdate', label: 'Survey date', group: 'Ground', hidden: true, cell: (i) => esc(p.zdate[i] ?? '') },
+    { key: 'zs', label: 'Survey Z', group: 'Ground', cls: 'num', tip: 'Latest field survey (hover for its date). Bold: the ground in use.', td: (i) => used(i, 'survey'), cell: (i) => `${p.zs[i] == null ? '–' : `<span title="Survey of ${esc(p.sdate[i] ?? '')}">${fmt(p.zs[i])}</span>`}${p.offset[i] != null && p.offset[i] > settings.offset_warn_m ? ` <span class="stale" title="Surveyed position is ${fmt(p.offset[i], 2)} m from design">⚠</span>` : ''}` },
+    { key: 'zdate', label: 'Survey date', group: 'Ground', hidden: true, cell: (i) => esc(p.sdate[i] ?? '') },
     { key: 'sven', label: 'Survey E / N', group: 'Position', cls: 'num', hidden: true, tip: 'Where the latest survey point was measured', cell: (i) => (p.sve[i] == null ? '' : `${fmt(p.sve[i], 3)} / ${fmt(p.svn[i], 3)}`) },
     { key: 'lien', label: 'LIDAR E / N', group: 'Position', cls: 'num', hidden: true, tip: 'Position of the LIDAR ground (the design position when the LIDAR file gave none)', cell: (i) => (p.lie[i] == null ? '' : `${fmt(p.lie[i], 3)} / ${fmt(p.lin[i], 3)}`) },
     { key: 'svli', label: 'Survey − LIDAR position', group: 'Position', cls: 'num', hidden: true, tip: 'Horizontal distance between the survey point and the LIDAR point (m)', cell: (i) => (p.sve[i] == null || p.lie[i] == null ? '' : fmt(Math.hypot(p.sve[i] - p.lie[i], p.svn[i] - p.lin[i]), 3)) },
@@ -1052,7 +1052,7 @@ function showPileInfo(i, panel = '#v3-info') {
     ${row('Easting', fmt(p.e[i], 3))}
     ${row('Northing', fmt(p.n[i], 3))}
     ${p.se[i] != null ? row('Set-out E / N', `${fmt(p.se[i], d)} / ${fmt(p.sn[i], d)}`) + row('Shift along tracker', `${fmt(p.shift[i], d)} m`) : ''}
-    ${row('Survey Z', p.zs[i] == null ? '<span class="muted">not surveyed</span>' : `${fmt(p.zs[i])} <span class="muted">${esc(p.zdate[i] ?? '')}</span>${inUse('survey')}`)}
+    ${row('Survey Z', p.zs[i] == null ? '<span class="muted">not surveyed</span>' : `${fmt(p.zs[i])} <span class="muted">${esc(p.sdate[i] ?? '')}</span>${inUse('survey')}`)}
     ${row('LIDAR Z', `${fmt(p.zl[i])}${inUse('lidar')}`)}
     ${diff != null ? row('Survey − LIDAR', `${fmt(diff, d)} m`) : ''}
     ${row('Cut / fill', fmt(p.cf[i], d))}
@@ -1514,18 +1514,54 @@ function renderDatabaseCard(sum) {
 
 // ---------------------------------------------------------------- dispatch / installation
 
-/** Tick (`on`) or untick piles (indices) as dispatched or installed. */
+/** Today on this computer's clock, as YYYY-MM-DD. */
+function localDay(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Ask the day piles were dispatched or installed: the date, or null if cancelled. */
+function askStatusDay(kind, count) {
+  const word = kind === 'dispatched' ? 'dispatched' : 'installed';
+  const today = localDay();
+  return new Promise((resolve) => {
+    const d = $('#dialog');
+    let answer = null;
+    d.addEventListener('close', () => resolve(answer), { once: true });
+    openDialog(`<h2>${count === 1 ? 'Pile' : `${int(count)} piles`} ${word}</h2>
+      <p class="ink2" style="margin:8px 0 12px">On which day ${count === 1 ? 'was it' : 'were they'} ${word}? The day is kept with the tick and goes to the exports (${kind === 'dispatched' ? 'Dispatched On' : 'Installed On'}).</p>
+      <label class="field"><span>${word === 'dispatched' ? 'Dispatch' : 'Installation'} date</span><input type="date" id="status-day" value="${today}" max="${today}"></label>`,
+    [['Cancel', null], [`Mark ${word}`, () => {
+      const v = $('#status-day').value;
+      if (!v) { toast('Choose a date.', true); return false; }
+      if (v > today) { toast('The date cannot be in the future.', true); return false; }
+      answer = v;
+      return true;
+    }, 'primary']]);
+    setTimeout(() => $('#status-day')?.focus(), 0);
+  });
+}
+
+/**
+ * Tick (`on`) or untick piles (indices) as dispatched or installed. Ticking
+ * asks the day it happened; returns false if that was cancelled.
+ */
 async function setPileStatus(idx, kind, on) {
   const p = cache.state?.piles;
-  if (!p || !idx.length) return;
-  const by = sync?.state.name || '';
-  const r = await api('PUT', 'api/piles/status', { piles: idx.map((i) => p.id[i]), kind, on, by });
+  if (!p || !idx.length) return true;
   const col = kind === 'dispatched' ? p.disp : p.inst;
-  const now = new Date().toISOString().slice(0, 19) + 'Z';
-  for (const i of idx) col[i] = on ? (col[i] || now) : null;
+  const todo = on ? idx.filter((i) => !col[i]).length : idx.length;
+  let date = null;
+  if (on && todo) {
+    date = await askStatusDay(kind, todo);
+    if (!date) return false;
+  }
+  const by = sync?.state.name || '';
+  const r = await api('PUT', 'api/piles/status', { piles: idx.map((i) => p.id[i]), kind, on, by, date });
+  for (const i of idx) col[i] = on ? (col[i] || date) : null;
   const word = kind === 'dispatched' ? 'dispatched' : 'installed';
-  toast(r.changed ? `${int(r.changed)} pile${r.changed === 1 ? '' : 's'} ${on ? `marked ${word}` : `no longer marked ${word}`}.` : `Nothing to change: already ${on ? '' : 'not '}${word}.`);
+  toast(r.changed ? `${int(r.changed)} pile${r.changed === 1 ? '' : 's'} ${on ? `marked ${word} on ${date}` : `no longer marked ${word}`}.` : `Nothing to change: already ${on ? '' : 'not '}${word}.`);
   afterStatusChange();
+  return true;
 }
 
 function afterStatusChange() {
@@ -1600,23 +1636,25 @@ function drawProduction() {
   const rows = prodRows();
   const piles = rows.reduce((a, [, ps]) => a + ps.length, 0);
   $('#p-count').textContent = `${int(rows.length)} tracker${rows.length === 1 ? '' : 's'} · ${int(piles)} pile${piles === 1 ? '' : 's'}`;
-  const tick = (kind, i, on) => `<input type="checkbox" data-status="${kind}" data-i="${i}"${on ? ` checked title="${kind === 'dispatched' ? 'Dispatched' : 'Installed'} ${esc(String(on).slice(0, 10))}"` : ''} aria-label="${esc(p.id[i])} ${kind}">`;
+  const tick = (kind, i, on) => `<input type="checkbox" data-status="${kind}" data-i="${i}"${on ? ' checked' : ''} aria-label="${esc(p.id[i])} ${kind}">${on ? ` <span class="day">${esc(String(on).slice(0, 10))}</span>` : ''}`;
   const html = [];
   for (const [t, list] of rows.slice(0, ps.limit)) {
     const all = (col) => list.every((i) => col[i]);
     const count = (col) => list.filter((i) => col[i]).length;
     html.push(`<tr class="trk"><td class="sel-cell"><input type="checkbox" data-ptrk="${esc(t.tracker)}"${prodTrk.has(t.tracker) ? ' checked' : ''} aria-label="Select tracker ${esc(t.tracker)}"></td>
       <td>${esc(t.tracker)}</td><td></td><td>${esc(t.block)}</td>
+      <td class="tick"><span class="count">${count(p.sdate)}/${list.length}</span></td>
       <td class="tick"><input type="checkbox" data-trk-status="dispatched" data-t="${esc(t.tracker)}"${all(p.disp) ? ' checked' : ''} aria-label="All of ${esc(t.tracker)} dispatched"> <span class="count">${count(p.disp)}/${list.length}</span></td>
       <td class="tick"><input type="checkbox" data-trk-status="installed" data-t="${esc(t.tracker)}"${all(p.inst) ? ' checked' : ''} aria-label="All of ${esc(t.tracker)} installed"> <span class="count">${count(p.inst)}/${list.length}</span></td></tr>`);
     for (const i of list) {
       html.push(`<tr><td class="sel-cell"><input type="checkbox" data-psel="${i}"${prodSel.has(i) ? ' checked' : ''} aria-label="Select ${esc(p.id[i])}"></td>
         <td class="pile">${esc(p.id[i])}</td><td class="muted">${esc(t.tracker)}</td><td class="muted">${esc(t.block)}</td>
+        <td class="tick">${p.sdate[i] ? `<span class="day">${esc(p.sdate[i])}</span>` : '<span class="muted">–</span>'}</td>
         <td class="tick">${tick('dispatched', i, p.disp[i])}</td><td class="tick">${tick('installed', i, p.inst[i])}</td></tr>`);
     }
   }
-  const more = rows.length > ps.limit ? `<tr><td colspan="6" style="text-align:center"><button class="btn small" id="p-more">Show ${int(Math.min(300, rows.length - ps.limit))} more trackers</button></td></tr>` : '';
-  $('#prod-table').innerHTML = `<thead><tr><th class="sel-cell"></th><th>Pile ID</th><th>Tracker</th><th>Block</th><th class="tick">Dispatched</th><th class="tick">Installed</th></tr></thead><tbody>${html.join('') || '<tr><td colspan="6" class="muted">No pile matches these filters.</td></tr>'}${more}</tbody>`;
+  const more = rows.length > ps.limit ? `<tr><td colspan="7" style="text-align:center"><button class="btn small" id="p-more">Show ${int(Math.min(300, rows.length - ps.limit))} more trackers</button></td></tr>` : '';
+  $('#prod-table').innerHTML = `<thead><tr><th class="sel-cell"></th><th>Pile ID</th><th>Tracker</th><th>Block</th><th class="tick" title="Day of the latest field survey (from the survey file's name)">Surveyed</th><th class="tick">Dispatched</th><th class="tick">Installed</th></tr></thead><tbody>${html.join('') || '<tr><td colspan="7" class="muted">No pile matches these filters.</td></tr>'}${more}</tbody>`;
   $('#p-more')?.addEventListener('click', () => { ps.limit += 300; drawProduction(); });
   drawProdBulk();
 }
@@ -1641,11 +1679,11 @@ document.addEventListener('change', async (e) => {
   if (!(box instanceof HTMLInputElement)) return;
   if (box.dataset.status != null) {
     const i = Number(box.dataset.i);
-    try { await setPileStatus([i], box.dataset.status, box.checked); } catch (err) { box.checked = !box.checked; toast(err.message, true); }
+    try { if (!(await setPileStatus([i], box.dataset.status, box.checked))) box.checked = !box.checked; } catch (err) { box.checked = !box.checked; toast(err.message, true); }
   } else if (box.dataset.trkStatus != null) {
     // A tracker's line: every pile of it shown in the list.
     const row = prodRows().find(([t]) => t.tracker === box.dataset.t);
-    try { await setPileStatus(row ? row[1] : [], box.dataset.trkStatus, box.checked); } catch (err) { box.checked = !box.checked; toast(err.message, true); }
+    try { if (!(await setPileStatus(row ? row[1] : [], box.dataset.trkStatus, box.checked))) box.checked = !box.checked; } catch (err) { box.checked = !box.checked; toast(err.message, true); }
   } else if (box.dataset.psel != null) {
     const i = Number(box.dataset.psel);
     if (box.checked) prodSel.add(i); else prodSel.delete(i);

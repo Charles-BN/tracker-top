@@ -20,7 +20,7 @@ const fn col(key: &'static str, header: &'static str, group: &'static str) -> Co
 }
 
 /// Every column of the Piles sheet, in the order of `pile_cells`.
-pub const COLUMNS: [Column; 47] = [
+pub const COLUMNS: [Column; 48] = [
     col("pile_id", "Pile ID", "Pile"),
     col("block", "Block", "Pile"),
     col("section", "Section", "Pile"),
@@ -45,6 +45,7 @@ pub const COLUMNS: [Column; 47] = [
     col("z_source", "Z Source", "Ground"),
     col("z_date", "Z Date", "Ground"),
     col("survey_z", "Survey Z", "Ground"),
+    col("survey_date", "Survey Date", "Ground"),
     col("lidar_z", "LIDAR Z", "Ground"),
     col("survey_minus_lidar", "Survey - LIDAR (m)", "Ground"),
     col("survey_offset", "Survey Offset (m)", "Ground"),
@@ -238,6 +239,7 @@ fn pile_cells(p: &PileState, t: &TrackerState, dc: usize) -> Vec<Cell> {
         Cell::Text(source(p.z_source)),
         Cell::Text(p.z_date.clone().unwrap_or_default()),
         opt(p.z_survey, 3),
+        Cell::Text(p.z_survey_date.clone().unwrap_or_default()),
         opt(p.z_lidar, 3),
         opt(p.z_survey.zip(p.z_lidar).map(|(s, l)| s - l), dc),
         opt(p.offset_m, 3),
@@ -268,9 +270,9 @@ fn pile_cells(p: &PileState, t: &TrackerState, dc: usize) -> Vec<Cell> {
         opt(r.map(|r| r.run_id as f64), 0),
         Cell::Text(comment.join("; ")),
         Cell::Text(if p.dispatched.is_some() { "Yes".into() } else { String::new() }),
-        Cell::Text(p.dispatched.as_ref().map(|s| s.at.replace('T', " ").trim_end_matches('Z').to_string()).unwrap_or_default()),
+        Cell::Text(p.dispatched.as_ref().map(|s| s.date.clone()).unwrap_or_default()),
         Cell::Text(if p.installed.is_some() { "Yes".into() } else { String::new() }),
-        Cell::Text(p.installed.as_ref().map(|s| s.at.replace('T', " ").trim_end_matches('Z').to_string()).unwrap_or_default()),
+        Cell::Text(p.installed.as_ref().map(|s| s.date.clone()).unwrap_or_default()),
     ]
 }
 

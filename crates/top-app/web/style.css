@@ -269,6 +269,7 @@ label.check { display: inline-flex; align-items: center; gap: 6px; color: var(--
 .row-fields { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-top: 12px; }
 .lock { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 6px; background: var(--surface-2); color: var(--ink-2); margin-bottom: 12px; }
 .lock b { color: var(--ink); }
+td.tick .day { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; margin-left: 4px; }
 .amend-box { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; font-size: 12px; }
 .changes { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
 .changes th, .changes td { text-align: left; padding: 5px 8px; border-top: 1px solid var(--grid); vertical-align: top; }

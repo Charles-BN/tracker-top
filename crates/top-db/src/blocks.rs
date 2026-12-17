@@ -25,8 +25,12 @@ pub struct BlockExport {
 /// A block ticked as issued to the installers.
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct Issued {
+    /// When it was recorded (UTC).
     pub at: String,
     pub by: String,
+    /// Day it happened (YYYY-MM-DD): as entered for a pile's dispatch or
+    /// installation, else the day it was recorded.
+    pub date: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -126,7 +130,8 @@ impl Store {
         for row in rows {
             let (block, issued, at, by) = row.map_err(|e| e.to_string())?;
             if issued {
-                out.insert(block, Issued { at, by });
+                let date = at.get(..10).unwrap_or(&at).to_string();
+                out.insert(block, Issued { at, by, date });
             } else {
                 out.remove(&block);
             }
@@ -141,7 +146,7 @@ impl Store {
     ) -> Result<std::collections::HashMap<String, (Option<Issued>, Option<Issued>)>> {
         let mut st = self
             .conn
-            .prepare("SELECT pile_id, kind, value, at, by FROM pile_status ORDER BY at, event_id")
+            .prepare("SELECT pile_id, kind, value, at, by, COALESCE(on_date, substr(at, 1, 10)) FROM pile_status ORDER BY at, event_id")
             .map_err(|e| e.to_string())?;
         let rows = st
             .query_map([], |r| {
@@ -151,25 +156,46 @@ impl Store {
                     r.get::<_, i64>(2)? != 0,
                     r.get::<_, String>(3)?,
                     r.get::<_, String>(4)?,
+                    r.get::<_, String>(5)?,
                 ))
             })
             .map_err(|e| e.to_string())?;
         let mut out: std::collections::HashMap<String, (Option<Issued>, Option<Issued>)> = Default::default();
         for row in rows {
-            let (pile, kind, on, at, by) = row.map_err(|e| e.to_string())?;
+            let (pile, kind, on, at, by, date) = row.map_err(|e| e.to_string())?;
             let e = out.entry(pile).or_default();
             let slot = if kind == "dispatched" { &mut e.0 } else { &mut e.1 };
-            *slot = on.then_some(Issued { at, by });
+            *slot = on.then_some(Issued { at, by, date });
         }
         Ok(out)
     }
 
-    /// Tick (`on`) or untick piles as dispatched or installed (`kind`).
-    /// Piles already in that state are left alone. Returns how many changed.
-    pub fn set_pile_status(&mut self, piles: &[String], kind: &str, on: bool, by: &str) -> Result<usize> {
+    /// Tick (`on`) or untick piles as dispatched or installed (`kind`),
+    /// on the day `date` (YYYY-MM-DD; `None`: today). Piles already in that
+    /// state are left alone. Returns how many changed.
+    pub fn set_pile_status(
+        &mut self,
+        piles: &[String],
+        kind: &str,
+        on: bool,
+        by: &str,
+        date: Option<&str>,
+    ) -> Result<usize> {
         if kind != "dispatched" && kind != "installed" {
             return Err(format!("unknown pile status \"{kind}\""));
         }
+        // No day given: today, on this computer's clock (not UTC's).
+        let date = match date.map(str::trim).filter(|d| !d.is_empty()) {
+            None => Some(chrono::Local::now().format("%Y-%m-%d").to_string()),
+            Some(d) => {
+                let day = chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d")
+                    .map_err(|_| format!("\"{d}\" is not a date (YYYY-MM-DD)"))?;
+                if day > chrono::Local::now().date_naive() {
+                    return Err(format!("{d} is in the future"));
+                }
+                Some(day.format("%Y-%m-%d").to_string())
+            }
+        };
         let known: std::collections::HashSet<String> = {
             let mut st = self.conn.prepare("SELECT pile_id FROM piles").map_err(|e| e.to_string())?;
             st.query_map([], |r| r.get(0))
@@ -187,7 +213,7 @@ impl Store {
         let mut changed = 0;
         {
             let mut ins = tx
-                .prepare("INSERT INTO pile_status (uid, pile_id, kind, value, at, by) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
+                .prepare("INSERT INTO pile_status (uid, pile_id, kind, value, at, by, on_date) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)")
                 .map_err(|e| e.to_string())?;
             let mut done = std::collections::HashSet::new();
             for p in piles {
@@ -198,7 +224,7 @@ impl Store {
                 if cur.unwrap_or(false) == on {
                     continue;
                 }
-                ins.execute(params![crate::sync::new_revision(), p, kind, on as i64, at, by])
+                ins.execute(params![crate::sync::new_revision(), p, kind, on as i64, at, by, date])
                     .map_err(|e| e.to_string())?;
                 changed += 1;
             }

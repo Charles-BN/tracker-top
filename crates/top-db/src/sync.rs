@@ -633,7 +633,7 @@ impl Store {
         };
         let mut st = self
             .conn
-            .prepare("SELECT uid, pile_id, kind, value, at, by FROM pile_status ORDER BY event_id")
+            .prepare("SELECT uid, pile_id, kind, value, at, by, on_date FROM pile_status ORDER BY event_id")
             .map_err(err)?;
         let rows = st
             .query_map([], |r| {
@@ -644,17 +644,18 @@ impl Store {
                     r.get::<_, i64>(3)?,
                     r.get::<_, String>(4)?,
                     r.get::<_, String>(5)?,
+                    r.get::<_, Option<String>>(6)?,
                 ))
             })
             .map_err(err)?;
         for row in rows {
-            let (uid, pile, kind, value, at, by) = row.map_err(err)?;
+            let (uid, pile, kind, value, at, by, on_date) = row.map_err(err)?;
             if their_status.contains(&uid) {
                 continue;
             }
             tx.execute(
-                "INSERT INTO pile_status (uid, pile_id, kind, value, at, by) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![uid, pile, kind, value, at, by],
+                "INSERT INTO pile_status (uid, pile_id, kind, value, at, by, on_date) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![uid, pile, kind, value, at, by, on_date],
             )
             .map_err(err)?;
         }

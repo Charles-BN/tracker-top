@@ -577,6 +577,19 @@ impl Store {
             conn.execute_batch("ALTER TABLE run_piles ADD COLUMN line REAL;")
                 .map_err(db)?;
         }
+        // The day a pile was dispatched / installed, as entered.
+        let has_on_date: bool = conn
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('pile_status') WHERE name = 'on_date'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_err(db)?
+            > 0;
+        if !has_on_date {
+            conn.execute_batch("ALTER TABLE pile_status ADD COLUMN on_date TEXT;")
+                .map_err(db)?;
+        }
         let store = Self {
             conn,
             path,
@@ -1814,12 +1827,15 @@ impl Store {
             return Ok(rep);
         }
 
+        // The date in the file name first: survey exports are named after
+        // the survey day, while a date column can hold another day (export,
+        // processing...). A date typed at import beats both.
         let (date, source) = if let Some(d) = survey_date.and_then(find_date) {
             (d, "entered")
-        } else if let Some(d) = first_date {
-            (d, "date column")
         } else if let Some(d) = find_date(&rep.file_name) {
             (d, "file name")
+        } else if let Some(d) = first_date {
+            (d, "date column")
         } else {
             (
                 chrono::Local::now().format("%Y-%m-%d").to_string(),
@@ -3964,17 +3980,23 @@ mod pile_status_tests {
     fn piles_are_ticked_dispatched_and_installed() {
         let mut s = loaded();
         let ids: Vec<String> = s.state().unwrap().piles.iter().take(5).map(|p| p.pile_id.clone()).collect();
-        assert_eq!(s.set_pile_status(&ids, "dispatched", true, "site").unwrap(), 5);
-        assert_eq!(s.set_pile_status(&ids[..2], "dispatched", true, "site").unwrap(), 0, "already ticked");
-        assert_eq!(s.set_pile_status(&ids[..2], "installed", true, "site").unwrap(), 2);
-        assert_eq!(s.set_pile_status(&ids[4..], "dispatched", false, "site").unwrap(), 1);
+        assert_eq!(s.set_pile_status(&ids, "dispatched", true, "site", None).unwrap(), 5);
+        assert_eq!(s.set_pile_status(&ids[..2], "dispatched", true, "site", None).unwrap(), 0, "already ticked");
+        assert_eq!(s.set_pile_status(&ids[..2], "installed", true, "site", Some("2026-11-20")).unwrap(), 2);
+        assert_eq!(s.set_pile_status(&ids[4..], "dispatched", false, "site", None).unwrap(), 1);
         let st = s.state().unwrap();
         let get = |id: &str| st.piles.iter().find(|p| p.pile_id == id).unwrap();
         assert!(get(&ids[0]).dispatched.is_some() && get(&ids[0]).installed.is_some());
         assert!(get(&ids[3]).dispatched.is_some() && get(&ids[3]).installed.is_none());
         assert!(get(&ids[4]).dispatched.is_none());
-        assert!(s.set_pile_status(&["nope".into()], "installed", true, "").is_err());
-        assert!(s.set_pile_status(&ids, "buried", true, "").is_err());
+        // The day given is the day it happened; none given: today.
+        assert_eq!(get(&ids[0]).installed.as_ref().unwrap().date, "2026-11-20");
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        assert_eq!(get(&ids[0]).dispatched.as_ref().unwrap().date, today);
+        assert!(s.set_pile_status(&ids[2..3], "installed", true, "", Some("20/11/2026")).is_err());
+        assert!(s.set_pile_status(&ids[2..3], "installed", true, "", Some("2999-01-01")).is_err());
+        assert!(s.set_pile_status(&["nope".into()], "installed", true, "", None).is_err());
+        assert!(s.set_pile_status(&ids, "buried", true, "", None).is_err());
         // In the exports.
         let csv = crate::export::piles_csv(&st, &s.settings().unwrap());
         let head: Vec<&str> = csv.lines().next().unwrap().split(',').collect();
@@ -3983,10 +4005,34 @@ mod pile_status_tests {
         }
         // A second computer's ticks join on merge.
         let mut other = Store::from_bytes(&s.to_bytes().unwrap()).unwrap();
-        other.set_pile_status(&ids[3..4], "installed", true, "other").unwrap();
+        other.set_pile_status(&ids[3..4], "installed", true, "other", None).unwrap();
         let mut report = crate::sync::SyncReport::default();
         other.merge_into(&mut s, &mut report).unwrap();
         assert!(s.pile_statuses().unwrap()[&ids[3]].1.is_some());
+        // ... with the day they happened.
+        let mut other = Store::from_bytes(&s.to_bytes().unwrap()).unwrap();
+        other.set_pile_status(&ids[2..3], "installed", true, "other", Some("2026-10-01")).unwrap();
+        other.merge_into(&mut s, &mut report).unwrap();
+        assert_eq!(s.pile_statuses().unwrap()[&ids[2]].1.as_ref().unwrap().date, "2026-10-01");
+    }
+
+    #[test]
+    fn the_date_in_the_file_name_is_the_survey_date() {
+        let mut s = loaded();
+        // The file name's date wins over a date column (an export day, say).
+        let file = "Pile ID,Easting,Northing,Z,Date\nP01.02.01.01,305512.5968,6428751.2501,49.961,09/11/2026\n";
+        let rep = s
+            .import_file(Kind::Survey, "Survey 2026-11-05 block 1.csv", file.as_bytes(), None, "test")
+            .unwrap();
+        assert!(rep.accepted);
+        assert_eq!(rep.survey_date.as_deref(), Some("2026-11-05"));
+        assert_eq!(rep.survey_date_source.as_deref(), Some("file name"));
+        let st = s.state().unwrap();
+        let p = st.piles.iter().find(|p| p.pile_id == "P01.02.01.01").unwrap();
+        assert_eq!(p.z_survey_date.as_deref(), Some("2026-11-05"));
+        let csv = crate::export::piles_csv(&st, &s.settings().unwrap());
+        assert!(csv.lines().next().unwrap().contains("Survey Date"));
+        assert!(csv.contains("2026-11-05"));
     }
 
     #[test]
