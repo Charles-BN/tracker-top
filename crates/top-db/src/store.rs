@@ -3773,6 +3773,24 @@ mod progress_tests {
         // Pile a counts on its first day only.
         assert_eq!(days, vec![("2026-11-02", 1), ("2026-11-05", 1)]);
     }
+
+    #[test]
+    fn dispatch_and_installation_progress_use_the_day_entered() {
+        let mut s = loaded();
+        let st = s.state().unwrap();
+        let ids: Vec<String> = st.piles.iter().take(3).map(|p| p.pile_id.clone()).collect();
+        s.set_pile_status(&ids[..2], "dispatched", true, "t", Some("2026-11-02")).unwrap();
+        s.set_pile_status(&ids[2..], "dispatched", true, "t", Some("2026-11-04")).unwrap();
+        s.set_pile_status(&ids[..1], "installed", true, "t", Some("2026-11-05")).unwrap();
+        // Unticked piles no longer count.
+        s.set_pile_status(&ids[1..2], "dispatched", false, "t", None).unwrap();
+        let p = s.survey_progress().unwrap();
+        let sum = |v: &Vec<crate::progress::ProgressDay>| -> Vec<(String, u32)> {
+            v.iter().map(|d| (d.date.clone(), d.by_block.values().sum())).collect()
+        };
+        assert_eq!(sum(&p.dispatched), vec![("2026-11-02".into(), 1), ("2026-11-04".into(), 1)]);
+        assert_eq!(sum(&p.installed), vec![("2026-11-05".into(), 1)]);
+    }
 }
 
 #[cfg(test)]
