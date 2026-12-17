@@ -555,7 +555,12 @@ details.more p { margin-top: 6px; line-height: 1.5; }
 .toggles { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
 
 /* ---------------------------------------------------------------- plots */
-.plot-card { display: flex; flex-direction: column; gap: 14px; }
+.plot-card { --pc: var(--s1); display: flex; flex-direction: column; gap: 14px; }
+/* Same colours as the map and the overview bars. */
+.plot-card.k-survey { --pc: var(--critical); }
+.plot-card.k-dispatch { --pc: var(--s1); }
+.plot-card.k-install { --pc: var(--good); }
+#tab-plots.active { display: flex; flex-direction: column; gap: 16px; }
 .plot-head { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; align-items: flex-end; }
 .plot-head h2 { margin-bottom: 4px; }
 .plot-head p { max-width: 60ch; }
@@ -577,16 +582,16 @@ details.more p { margin-top: 6px; line-height: 1.5; }
 .plot-label { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; fill: var(--ink-2); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .plot-total { stroke: var(--axis); stroke-width: 1.5; stroke-dasharray: 2 4; }
 .plot-today { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
-.plot-actual { fill: none; stroke: var(--s1); stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; }
-.plot-actual-dot { fill: var(--s1); stroke: var(--surface); stroke-width: 2; }
-.plot-proj { fill: none; stroke: var(--s1); stroke-width: 2; stroke-dasharray: 6 5; stroke-linecap: round; }
-.plot-proj-dot { fill: var(--surface); stroke: var(--s1); stroke-width: 2; }
-.plot-band { fill: var(--band); stroke: none; }
+.plot-actual { fill: none; stroke: var(--pc); stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; }
+.plot-actual-dot { fill: var(--pc); stroke: var(--surface); stroke-width: 2; }
+.plot-proj { fill: none; stroke: var(--pc); stroke-width: 2; stroke-dasharray: 6 5; stroke-linecap: round; }
+.plot-proj-dot { fill: var(--surface); stroke: var(--pc); stroke-width: 2; }
+.plot-band { fill: var(--band); fill: color-mix(in srgb, var(--pc) 15%, transparent); stroke: none; }
 .plot-target { fill: none; stroke: var(--s2); stroke-width: 2; stroke-dasharray: 2 4; stroke-linecap: round; }
 .plot-target-dot { fill: var(--surface); stroke: var(--s2); stroke-width: 2; }
 .plot-proj.thin, .plot-target.thin { stroke-width: 1.5; }
-.plot-bar { fill: var(--s1); }
-.plot-bar.partial { fill: var(--band); stroke: var(--s1); stroke-width: 1; stroke-dasharray: 2 2; }
+.plot-bar { fill: var(--pc); }
+.plot-bar.partial { fill: var(--band); fill: color-mix(in srgb, var(--pc) 15%, transparent); stroke: var(--pc); stroke-width: 1; stroke-dasharray: 2 2; }
 .plot-cross { stroke: var(--ink-2); stroke-width: 1; }
 .plot-hover-dot { fill: var(--surface); stroke: var(--ink); stroke-width: 2; pointer-events: none; }
 .plot-tip { position: absolute; z-index: 5; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); padding: 7px 10px; font-size: 12.5px; line-height: 1.45; white-space: nowrap; font-variant-numeric: tabular-nums; }

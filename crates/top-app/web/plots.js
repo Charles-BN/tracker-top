@@ -1,7 +1,8 @@
-// Plots tab. First plot: survey progress over time (piles with a field-survey
-// elevation, by survey date) and a provisional curve to the last pile, at the
-// pace of the recent weeks, with the range given by the slowest and fastest
-// week of that period.
+// Plots tab: survey, dispatch and installation progress over time (piles with
+// a field-survey elevation by survey date; piles ticked as dispatched or
+// installed by the day entered) and a provisional curve to the last pile, at
+// the pace of the recent weeks, with the range given by the slowest and
+// fastest week of that period.
 
 const DAY = 86_400_000;
 const NS = 'http://www.w3.org/2000/svg';
@@ -14,6 +15,30 @@ const dateText = (d, opts = { day: 'numeric', month: 'short', year: 'numeric' })
   new Date(d * DAY).toLocaleDateString(undefined, { ...opts, timeZone: 'UTC' });
 const todayDay = () => Math.floor(Date.now() / DAY);
 
+// ------------------------------------------------------------------ kinds
+
+/** The three progress plots: where their days come from and their words. */
+export const KINDS = {
+  survey: {
+    days: 'days', title: 'Survey progress', done: 'Surveyed', verb: 'surveyed', noun: 'survey',
+    what: 'Piles with a field-survey elevation, by survey date, and a provisional curve to the last pile.',
+    empty: 'No field survey yet{in}: import a survey (Import tab) to see the progress.',
+    source: 'Each pile counts once, on its first survey date (the date in the file name, else its date column, else the import day); voided imports are left out.',
+  },
+  dispatch: {
+    days: 'dispatched', title: 'Dispatch progress', done: 'Dispatched', verb: 'dispatched', noun: 'dispatch',
+    what: 'Piles ticked as dispatched (Production tab), by the day entered with the tick, and a provisional curve to the last pile.',
+    empty: 'No pile dispatched yet{in}: tick piles as dispatched in the Production tab.',
+    source: 'Each pile ticked as dispatched counts on the day entered with its tick; unticked piles are left out.',
+  },
+  install: {
+    days: 'installed', title: 'Installation progress', done: 'Installed', verb: 'installed', noun: 'installation',
+    what: 'Piles ticked as installed (Production tab), by the day entered with the tick, and a provisional curve to the last pile.',
+    empty: 'No pile installed yet{in}: tick piles as installed in the Production tab.',
+    source: 'Each pile ticked as installed counts on the day entered with its tick; unticked piles are left out.',
+  },
+};
+
 // ------------------------------------------------------------------ model
 
 /**
@@ -21,12 +46,12 @@ const todayDay = () => Math.floor(Date.now() / DAY);
  * `windowDays`: how far back the recent pace is measured (0 = whole survey).
  * `target`: optional finish date (day number) to compare with.
  */
-export function progressModel(data, block, windowDays, target) {
+export function progressModel(data, block, windowDays, target, days = data.days) {
   const pick = (m) => (block ? m[block] || 0 : Object.values(m).reduce((a, b) => a + b, 0));
   const total = pick(data.block_piles);
   const points = [];
   let cum = 0;
-  for (const d of data.days) {
+  for (const d of days || []) {
     const n = pick(d.by_block);
     if (!n) continue;
     cum += n;
@@ -126,12 +151,12 @@ function tooltip(host) {
 }
 
 /** Cumulative piles surveyed, with the provisional curve and its range. */
-export function drawProgress(host, m) {
+export function drawProgress(host, m, K = KINDS.survey) {
   host.querySelector('svg')?.remove();
   const W = Math.max(300, host.clientWidth);
   const H = Math.round(Math.min(420, Math.max(260, W * 0.42)));
   const pad = { l: 58, r: 16, t: 14, b: 30 };
-  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': 'Piles surveyed over time, with the provisional curve' });
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': `Piles ${K.verb} over time, with the provisional curve` });
   host.prepend(svg);
   if (!m.points.length) return;
 
@@ -197,7 +222,7 @@ export function drawProgress(host, m) {
     if (m.pace > 0) el('path', { d: path(line(m.pace)), class: 'plot-proj' }, svg);
   }
 
-  // Survey so far.
+  // Progress so far.
   const pts = [[m.first - 1, 0]];
   for (const p of m.points) pts.push([p.day, p.cum]);
   el('path', { d: path(pts), class: 'plot-actual' }, svg);
@@ -227,7 +252,7 @@ export function drawProgress(host, m) {
     if (d <= m.last) {
       v = m.cumAt(d);
       const day = m.points.find((p) => p.day === d);
-      html = `<b>${dateText(d)}</b><div>Surveyed <b>${int(v)}</b> · ${pct(v, m.total)}</div>${day ? `<div class="muted">+${int(day.n)} that day</div>` : ''}`;
+      html = `<b>${dateText(d)}</b><div>${K.done} <b>${int(v)}</b> · ${pct(v, m.total)}</div>${day ? `<div class="muted">+${int(day.n)} that day</div>` : ''}`;
     } else if (m.remaining > 0 && m.pace > 0) {
       v = proj(m.pace, d);
       const range = m.slow !== undefined ? `<div class="muted">Range ${int(proj(m.slow, d))} – ${int(proj(m.fast, d))}</div>` : '';
@@ -244,12 +269,12 @@ export function drawProgress(host, m) {
 }
 
 /** Piles surveyed per week, with the recent weekly pace. */
-export function drawWeekly(host, m) {
+export function drawWeekly(host, m, K = KINDS.survey) {
   host.querySelector('svg')?.remove();
   const W = Math.max(300, host.clientWidth);
   const H = 200;
   const pad = { l: 58, r: 16, t: 14, b: 30 };
-  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': 'Piles surveyed per week' });
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': `Piles ${K.verb} per week` });
   host.prepend(svg);
   const weeks = m.weeks;
   if (!weeks.length) return;
@@ -283,7 +308,7 @@ export function drawWeekly(host, m) {
     const hit = el('rect', { x: cx - slot / 2, y: pad.t, width: slot, height: H - pad.t - pad.b, fill: 'transparent' }, svg);
     const showTip = () => {
       const r = svg.getBoundingClientRect();
-      tip.show(`<b>${dateText(Math.max(k.start, m.first), { day: 'numeric', month: 'short' })} – ${dateText(k.end)}</b><div><b>${int(k.n)}</b> piles surveyed${k.partial ? ' (part week)' : ''}</div>`, (cx / W) * r.width, (y(k.n) / H) * r.height);
+      tip.show(`<b>${dateText(Math.max(k.start, m.first), { day: 'numeric', month: 'short' })} – ${dateText(k.end)}</b><div><b>${int(k.n)}</b> piles ${K.verb}${k.partial ? ' (part week)' : ''}</div>`, (cx / W) * r.width, (y(k.n) / H) * r.height);
     };
     hit.addEventListener('pointerenter', showTip);
     hit.addEventListener('pointerdown', showTip);
@@ -304,117 +329,133 @@ const PREF = 'tracker-top.plots';
 const loadPrefs = () => { try { return JSON.parse(localStorage.getItem(PREF)) || {}; } catch { return {}; } };
 const savePrefs = (p) => { try { localStorage.setItem(PREF, JSON.stringify(p)); } catch { /* not kept */ } };
 
-/** Fills the Plots tab (`root`) from GET api/progress. */
+/** Fills the Plots tab (`root`) from GET api/progress: one card per kind. */
 export function renderPlots(root, data) {
-  const prefs = { block: '', window: 28, target: '', ...loadPrefs() };
+  root.innerHTML = '';
+  const all = loadPrefs();
+  const cards = Object.keys(KINDS).map((k) => {
+    const host = document.createElement('div');
+    root.appendChild(host);
+    // Survey keeps the choices saved before there were several plots.
+    const saved = k === 'survey' ? { block: all.block, window: all.window, target: all.target, ...all.survey } : all[k];
+    return renderCard(host, data, k, saved || {}, (p) => { const now = loadPrefs(); now[k] = p; savePrefs(now); });
+  });
+  return { redraw: () => cards.forEach((c) => c.redraw()), dispose: () => cards.forEach((c) => c.dispose()) };
+}
+
+function renderCard(root, data, kind, saved, save) {
+  const K = KINDS[kind];
+  const days = data[K.days] || [];
+  const id = (s) => `pl-${kind}-${s}`;
+  const prefs = { block: '', window: 28, target: '' };
+  for (const [k, v] of Object.entries(saved)) if (v !== undefined) prefs[k] = v;
   const blocks = Object.keys(data.block_piles).filter((b) => b).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   if (prefs.block && !blocks.includes(prefs.block)) prefs.block = '';
 
   root.innerHTML = `
-    <div class="card plot-card">
+    <div class="card plot-card k-${kind}">
       <div class="plot-head">
         <div>
-          <h2>Survey progress</h2>
-          <p class="ink2">Piles with a field-survey elevation, by survey date, and a provisional curve to the last pile.</p>
+          <h2>${K.title}</h2>
+          <p class="ink2">${K.what}</p>
         </div>
         <div class="plot-filters">
-          <label>Blocks <select id="pl-block"><option value="">All blocks</option>${blocks.map((b) => `<option value="${esc(b)}">Block ${esc(b)}</option>`).join('')}</select></label>
-          <label>Pace from <select id="pl-window">
+          <label>Blocks <select id="${id('block')}"><option value="">All blocks</option>${blocks.map((b) => `<option value="${esc(b)}">Block ${esc(b)}</option>`).join('')}</select></label>
+          <label>Pace from <select id="${id('window')}">
             <option value="14">the last 2 weeks</option><option value="28">the last 4 weeks</option>
-            <option value="56">the last 8 weeks</option><option value="0">the whole survey</option></select></label>
-          <label>Target finish <input type="date" id="pl-target"></label>
+            <option value="56">the last 8 weeks</option><option value="0">the whole ${K.noun}</option></select></label>
+          <label>Target finish <input type="date" id="${id('target')}"></label>
         </div>
       </div>
-      <div class="metrics plot-stats" id="pl-stats"></div>
-      <div class="plot-legend" id="pl-legend"></div>
-      <div class="plot" id="pl-progress"></div>
-      <p class="muted plot-notes" id="pl-notes"></p>
-      <h3 class="plot-sub">Piles surveyed per week</h3>
-      <div class="plot" id="pl-weekly"></div>
-      <details class="more"><summary>Table</summary><div class="table-wrap"><table id="pl-table"></table></div></details>
+      <div class="metrics plot-stats" id="${id('stats')}"></div>
+      <div class="plot-legend" id="${id('legend')}"></div>
+      <div class="plot" id="${id('progress')}"></div>
+      <p class="muted plot-notes" id="${id('notes')}"></p>
+      <h3 class="plot-sub">Piles ${K.verb} per week</h3>
+      <div class="plot" id="${id('weekly')}"></div>
+      <details class="more"><summary>Table</summary><div class="table-wrap"><table id="${id('table')}"></table></div></details>
       <details class="more"><summary>How the provisional curve is made</summary>
-        <p class="ink2">The curve continues from the last survey day at the <b>recent pace</b>: the piles surveyed over the chosen
-        period (2, 4 or 8 weeks, or the whole survey) divided by its number of calendar days, so weekends, rain and stops count as
+        <p class="ink2">The curve continues from the last ${K.noun} day at the <b>recent pace</b>: the piles ${K.verb} over the chosen
+        period (2, 4 or 8 weeks, or the whole ${K.noun}) divided by its number of calendar days, so weekends, rain and stops count as
         they did. The shaded <b>range</b> uses the slowest and the fastest full week of that period (needs at least two full weeks).
-        Each pile counts once, on its first survey date (the date found in the file name or its date column, else the import day);
-        voided imports are left out. With a target date, the dashed line shows the pace needed to finish on that day.</p>
+        ${K.source} With a target date, the dashed line shows the pace needed to finish on that day.</p>
       </details>
     </div>`;
 
   const $ = (s) => root.querySelector(s);
-  $('#pl-block').value = prefs.block;
-  $('#pl-window').value = String(prefs.window);
-  $('#pl-target').value = prefs.target || '';
+  $(`#${id('block')}`).value = prefs.block;
+  $(`#${id('window')}`).value = String(prefs.window);
+  $(`#${id('target')}`).value = prefs.target || '';
 
   let m;
   const draw = () => {
     if (!root.isConnected || !root.offsetParent) return;
-    drawProgress($('#pl-progress'), m);
-    drawWeekly($('#pl-weekly'), m);
+    drawProgress($(`#${id('progress')}`), m, K);
+    drawWeekly($(`#${id('weekly')}`), m, K);
   };
   const update = () => {
-    m = progressModel(data, prefs.block, +prefs.window, prefs.target ? dayOf(prefs.target) : null);
+    m = progressModel(data, prefs.block, +prefs.window, prefs.target ? dayOf(prefs.target) : null, days);
     const stat = (label, value, sub = '') => `<div class="metric"><span class="m-label">${label}</span><span class="m-value">${value}</span>${sub ? `<span class="m-sub">${sub}</span>` : ''}</div>`;
     if (!m.points.length) {
-      $('#pl-stats').innerHTML = '';
-      $('#pl-legend').innerHTML = '';
-      $('#pl-progress').innerHTML = `<p class="muted empty">No field survey yet${prefs.block ? ` in block ${esc(prefs.block)}` : ''}: import a survey (Import tab) to see the progress.</p>`;
-      $('#pl-weekly').innerHTML = '';
-      $('#pl-notes').textContent = '';
-      $('#pl-table').innerHTML = '';
+      $(`#${id('stats')}`).innerHTML = '';
+      $(`#${id('legend')}`).innerHTML = '';
+      $(`#${id('progress')}`).innerHTML = `<p class="muted empty">${K.empty.replace('{in}', prefs.block ? ` in block ${esc(prefs.block)}` : '')}</p>`;
+      $(`#${id('weekly')}`).innerHTML = '';
+      $(`#${id('notes')}`).textContent = '';
+      $(`#${id('table')}`).innerHTML = '';
       return;
     }
-    $('#pl-progress').innerHTML = '';
+    $(`#${id('progress')}`).innerHTML = '';
     let finish;
-    if (m.remaining === 0) finish = stat('Survey finished', dateText(m.last));
-    else if (!m.finish) finish = stat('Provisional finish', '–', 'no piles surveyed in the period');
+    if (m.remaining === 0) finish = stat(`${K.noun[0].toUpperCase()}${K.noun.slice(1)} finished`, dateText(m.last));
+    else if (!m.finish) finish = stat('Provisional finish', '–', `no piles ${K.verb} in the period`);
     else {
       const range = m.finishSlow !== undefined
         ? `range ${dateText(m.finishFast, { day: 'numeric', month: 'short' })} – ${m.finishSlow ? dateText(m.finishSlow) : 'no finish at the slowest week (none surveyed)'}`
         : 'range: needs two full weeks in the period';
       finish = stat('Provisional finish', dateText(m.finish), range);
     }
-    $('#pl-stats').innerHTML = [
-      stat('Surveyed', `${int(m.surveyed)} <small class="of">/ ${int(m.total)}</small>`, `${pct(m.surveyed, m.total)} · ${int(m.remaining)} to go`),
+    $(`#${id('stats')}`).innerHTML = [
+      stat(K.done, `${int(m.surveyed)} <small class="of">/ ${int(m.total)}</small>`, `${pct(m.surveyed, m.total)} · ${int(m.remaining)} to go`),
       stat('Recent pace', `${int(m.pace * 7)} <small class="of">piles / week</small>`, `over ${m.windowUsed} days to ${dateText(m.last, { day: 'numeric', month: 'short' })}`),
       finish,
-      m.target ? stat('Needed for the target', m.needed ? `${int(m.needed * 7)} <small class="of">/ week</small>` : '–', m.needed ? `to finish on ${dateText(m.target)}` : 'the target is before the last survey') : '',
+      m.target ? stat('Needed for the target', m.needed ? `${int(m.needed * 7)} <small class="of">/ week</small>` : '–', m.needed ? `to finish on ${dateText(m.target)}` : `the target is before the last ${K.noun} day`) : '',
     ].join('');
 
     const sw = (cls, text) => `<span class="plot-key"><svg width="22" height="10" aria-hidden="true">${cls === 'plot-band' ? '<rect x="0" y="1" width="22" height="8" rx="2" class="plot-band"/>' : `<line x1="1" x2="21" y1="5" y2="5" class="${cls}"/>`}</svg>${text}</span>`;
-    $('#pl-legend').innerHTML = [
-      sw('plot-actual', 'Surveyed'),
+    $(`#${id('legend')}`).innerHTML = [
+      sw('plot-actual', K.done),
       m.remaining > 0 && m.pace > 0 ? sw('plot-proj', 'Provisional (recent pace)') : '',
       m.remaining > 0 && m.slow !== undefined ? sw('plot-band', 'Range of the recent weeks') : '',
       m.target && m.remaining > 0 ? sw('plot-target', 'Pace for the target') : '',
     ].join('');
 
     const notes = [];
-    if (m.span < 14) notes.push(`Only ${m.span} day${m.span === 1 ? '' : 's'} of survey so far: the provisional curve is a first guess.`);
-    if (todayDay() - m.last > 7) notes.push(`The last survey is from ${dateText(m.last)}; the curve starts there. Import newer surveys to update it.`);
-    $('#pl-notes').textContent = notes.join(' ');
+    if (m.span < 14) notes.push(`Only ${m.span} day${m.span === 1 ? '' : 's'} of ${K.noun} so far: the provisional curve is a first guess.`);
+    if (todayDay() - m.last > 7) notes.push(`The last ${K.noun} day is ${dateText(m.last)}; the curve starts there.${kind === 'survey' ? ' Import newer surveys to update it.' : ''}`);
+    $(`#${id('notes')}`).textContent = notes.join(' ');
 
-    $('#pl-table').innerHTML = `<thead><tr><th>Week</th><th class="num">Piles surveyed</th><th class="num">Total surveyed</th><th class="num">Share</th></tr></thead><tbody>${
+    $(`#${id('table')}`).innerHTML = `<thead><tr><th>Week</th><th class="num">Piles ${K.verb}</th><th class="num">Total ${K.verb}</th><th class="num">Share</th></tr></thead><tbody>${
       m.weeks.slice().reverse().map((k) => `<tr><td>${dateText(Math.max(k.start, m.first), { day: 'numeric', month: 'short' })} – ${dateText(k.end)}</td><td class="num">${int(k.n)}</td><td class="num">${int(m.cumAt(k.end))}</td><td class="num">${pct(m.cumAt(k.end), m.total)}</td></tr>`).join('')}</tbody>`;
     draw();
   };
 
   const change = () => {
-    prefs.block = $('#pl-block').value;
-    prefs.window = +$('#pl-window').value;
-    prefs.target = $('#pl-target').value;
-    savePrefs(prefs);
+    prefs.block = $(`#${id('block')}`).value;
+    prefs.window = +$(`#${id('window')}`).value;
+    prefs.target = $(`#${id('target')}`).value;
+    save({ ...prefs });
     update();
   };
-  ['#pl-block', '#pl-window', '#pl-target'].forEach((s) => $(s).addEventListener('change', change));
+  ['block', 'window', 'target'].forEach((s) => $(`#${id(s)}`).addEventListener('change', change));
   update();
 
   // Redraw at the new width when the window or the panel changes size.
   let last = 0;
   const ro = new ResizeObserver(() => {
-    const w = $('#pl-progress')?.clientWidth || 0;
+    const w = $(`#${id('progress')}`)?.clientWidth || 0;
     if (w && Math.abs(w - last) > 4) { last = w; if (m?.points.length) draw(); }
   });
-  ro.observe($('#pl-progress'));
+  ro.observe($(`#${id('progress')}`));
   return { redraw: () => m?.points.length && draw(), dispose: () => ro.disconnect() };
 }

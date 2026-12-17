@@ -561,12 +561,20 @@ tracker; click a pile for its details. Click legend entries to hide or show a ca
 
 ### Plots
 
+Three progress plots, one under the other, each with its own block, pace and target choices:
+survey (red), dispatch (blue) and installation (green), the colours of the map and of the
+Overview's progress bars.
+
 **Survey progress**: the piles with a field-survey elevation over time (each pile counts once, on
 its first survey date: the date in the file name, else its date column, else the import day; voided
 imports are left out), for all blocks or one, with the piles surveyed per week below and a table.
 
-The **provisional curve** continues from the last survey day at the **recent pace**: the piles
-surveyed over the last 2, 4 or 8 weeks (or the whole survey) divided by the calendar days of that
+**Dispatch progress** and **Installation progress**: the piles ticked as dispatched or installed
+(Production tab) over time, each counted on the day entered with its tick; unticked piles are
+left out. Same curves, weekly bars, provisional finish and table as the survey.
+
+The **provisional curve** (on all three) continues from the last day at the **recent pace**: the piles
+surveyed (dispatched, installed) over the last 2, 4 or 8 weeks (or the whole survey) divided by the calendar days of that
 period, so weekends, rain and stops count as they did. It gives a provisional finish date; the
 shaded **range** uses the slowest and the fastest full week of the period (at least two full weeks
 needed). A **target finish** date adds the pace needed to finish on that day, piles per week. The

@@ -1,5 +1,6 @@
-//! Survey progress over time, for the Plots tab: how many piles got their
-//! first field-survey elevation on each day, by block.
+//! Progress over time, for the Plots tab: how many piles got their first
+//! field-survey elevation on each day, and how many of the piles now ticked
+//! as dispatched or installed were ticked on each day, by block.
 
 use crate::store::{Result, Store};
 use rusqlite::Connection;
@@ -21,6 +22,10 @@ pub struct Progress {
     pub block_piles: BTreeMap<String, u32>,
     /// Days with at least one newly surveyed pile, oldest first.
     pub days: Vec<ProgressDay>,
+    /// Piles now ticked as dispatched, on the day entered with the tick.
+    pub dispatched: Vec<ProgressDay>,
+    /// Piles now ticked as installed, on the day entered with the tick.
+    pub installed: Vec<ProgressDay>,
 }
 
 fn db(e: rusqlite::Error) -> String {
@@ -65,12 +70,44 @@ pub(crate) fn survey_progress(conn: &Connection) -> Result<Progress> {
         }
         days.last_mut().unwrap().by_block.insert(b, n);
     }
-    Ok(Progress { block_piles, days })
+    Ok(Progress { block_piles, days, dispatched: Vec::new(), installed: Vec::new() })
+}
+
+/// (date, block) counts -> days, oldest first.
+fn to_days(counts: BTreeMap<(String, String), u32>) -> Vec<ProgressDay> {
+    let mut days: Vec<ProgressDay> = Vec::new();
+    for ((d, b), n) in counts {
+        if days.last().is_none_or(|x| x.date != d) {
+            days.push(ProgressDay { date: d, by_block: BTreeMap::new() });
+        }
+        days.last_mut().unwrap().by_block.insert(b, n);
+    }
+    days
 }
 
 impl Store {
-    /// Piles surveyed for the first time, day by day and block by block.
+    /// Piles surveyed for the first time, and piles dispatched and installed,
+    /// day by day and block by block.
     pub fn survey_progress(&self) -> Result<Progress> {
-        survey_progress(&self.conn)
+        let mut p = survey_progress(&self.conn)?;
+        let blocks: std::collections::HashMap<String, String> = {
+            let mut st = self.conn.prepare("SELECT pile_id, block FROM piles").map_err(db)?;
+            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(db)?
+                .collect::<rusqlite::Result<_>>()
+                .map_err(db)?
+        };
+        let (mut disp, mut inst) = (BTreeMap::new(), BTreeMap::new());
+        for (pile, (d, i)) in self.pile_statuses()? {
+            let Some(block) = blocks.get(&pile) else { continue };
+            for (slot, counts) in [(d, &mut disp), (i, &mut inst)] {
+                if let Some(s) = slot {
+                    *counts.entry((s.date, block.clone())).or_insert(0) += 1;
+                }
+            }
+        }
+        p.dispatched = to_days(disp);
+        p.installed = to_days(inst);
+        Ok(p)
     }
 }
