@@ -284,7 +284,7 @@ export class Map2D {
       ];
       for (let i = 0; i < n; i++) {
         if (p.zs[i] == null) { cls[i] = 4; continue; }
-        const age = today - dayNumber(p.zdate[i]);
+        const age = today - dayNumber(p.sdate[i]);
         cls[i] = age <= 0 ? 0 : age <= 7 ? 1 : age <= 30 ? 2 : 3;
       }
     } else if (this.mode === 'status') {
@@ -835,8 +835,8 @@ export class Map2D {
     const t = this.state.trackers[this.data.trackerOf[i]];
     const c = this.classes[this.cls[i]];
     const detail = {
-      coverage: p.zs[i] != null ? `surveyed ${p.zdate[i] ?? ''}` : c.label,
-      date: p.zs[i] != null ? `surveyed ${p.zdate[i] ?? ''}` : 'not surveyed',
+      coverage: p.zs[i] != null ? `surveyed ${p.sdate[i] ?? ''}` : c.label,
+      date: p.zs[i] != null ? `surveyed ${p.sdate[i] ?? ''}` : 'not surveyed',
       status: STATUS[t.status]?.[1] ?? t.status,
       reveal: p.rev[i] != null ? `${this.summary.settings.technology === 'tube' ? 'tube height' : 'reveal'} ${p.rev[i].toFixed(2)} m${p.nom[i] != null ? ` (row ${p.nom[i].toFixed(2)})` : ''}` : 'no result',
       diff: p.zs[i] != null && p.zl[i] != null ? `survey − LIDAR ${(p.zs[i] - p.zl[i]).toFixed(2)} m` : 'not surveyed',
@@ -852,7 +852,7 @@ export class Map2D {
         const v = f.get(p, t, i);
         return v == null || !Number.isFinite(v) ? `${f.label}: no value` : `${f.label}: ${Math.abs(v) >= 100 ? v.toFixed(2) : v.toFixed(3)}`;
       })(),
-      site: p.inst[i] ? `installed ${String(p.inst[i]).slice(0, 10)}` : p.disp[i] ? `dispatched ${String(p.disp[i]).slice(0, 10)}` : p.zs[i] != null ? `surveyed${p.zdate[i] ? ` ${String(p.zdate[i]).slice(0, 10)}` : ''}` : 'not surveyed yet',
+      site: p.inst[i] ? `installed ${String(p.inst[i]).slice(0, 10)}` : p.disp[i] ? `dispatched ${String(p.disp[i]).slice(0, 10)}` : p.zs[i] != null ? `surveyed${p.sdate[i] ? ` ${p.sdate[i]}` : ''}` : 'not surveyed yet',
       rowsTracker: t.max_row_dev == null ? c.label : `tracker's worst ${Math.round(Math.abs(t.max_row_dev) * 100)} cm${p.rdev[i] == null ? '' : ` · this pile ${rowText(p.rdev[i])}`}`,
     }[this.mode];
     this.tip.innerHTML = `<b>${esc(p.id[i])}</b><div class="row"><span>Tracker</span><span>${esc(t.tracker)}</span></div><div class="row"><span>Block</span><span>${esc(p.block[i] || '–')}</span></div><div class="row"><span><span class="sw-dot" style="display:inline-block;background:${c.color}"></span></span><span>${esc(detail)}</span></div>`;

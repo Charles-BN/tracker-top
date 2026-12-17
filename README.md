@@ -185,8 +185,10 @@ CSV, TXT, Excel (`.xlsx`, `.xls`, `.ods`), with or without a header row:
 - Files without a header row work the same way. The import report says which column was used
   for what.
 - `,` `;` tab or space separators; decimal comma or point; UTF-8 or Windows-1252.
-- Survey date: the one entered on the Import page, else a Date column, else the file name
-  (`2026-11-03`, `20261103`, `03.11.2026`…), else the import day.
+- Survey date: the one entered on the Import page, else the date in the file name
+  (`2026-11-03`, `20261103`, `03.11.2026`…), else a Date column, else the import day. It becomes
+  each pile's **survey date** (the day of its latest field survey): shown in the Production list,
+  in a pile's details, in Results (*Survey date* column) and in the exports (*Survey Date*).
 
 Each point is matched to a pile by ID (case-insensitive), or by position (nearest pile within
 0.5 m) when the ID is unknown. Points more than 1 m from their pile's design position are
@@ -363,8 +365,12 @@ The coordinate system is **GDA2020 / MGA zone 56 (EPSG:7856)** by default; anoth
 ### Dispatch and installation (Production tab)
 
 The **Production** tab (right of Results) lists the piles, tracker by tracker: pile ID, tracker,
-block, **Dispatched**, **Installed**, with the totals at the top and filters (search, block, not
-dispatched / dispatched / installed).
+block, **Surveyed** (the survey date), **Dispatched** and **Installed** (with their dates), with the
+totals at the top and filters (search, block, not dispatched / dispatched / installed).
+
+**Ticking asks for the date** it happened on site (today by default, not in the future), for one
+pile, a tracker or a selection alike; cancelling leaves the piles as they were. That date is what
+the lists, the map and the exports (*Dispatched On*, *Installed On*) show. Unticking asks nothing.
 
 - **One pile**: tick its box. Also in a pile's details on the Map or in 3D.
 - **A whole tracker**: tick the box on the tracker's line (its piles shown in the list).
@@ -556,7 +562,7 @@ tracker; click a pile for its details. Click legend entries to hide or show a ca
 ### Plots
 
 **Survey progress**: the piles with a field-survey elevation over time (each pile counts once, on
-its first survey date: the date in the file name or its date column, else the import day; voided
+its first survey date: the date in the file name, else its date column, else the import day; voided
 imports are left out), for all blocks or one, with the piles surveyed per week below and a table.
 
 The **provisional curve** continues from the last survey day at the **recent pace**: the piles
